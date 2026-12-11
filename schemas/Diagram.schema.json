@@ -1,0 +1,148 @@
+{
+  "$defs": {
+    "DiagramConnection": {
+      "additionalProperties": false,
+      "properties": {
+        "source_element_id": {
+          "title": "Source Element Id",
+          "type": "string"
+        },
+        "target_element_id": {
+          "title": "Target Element Id",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "directed": {
+          "title": "Directed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "source_element_id",
+        "target_element_id",
+        "label",
+        "directed"
+      ],
+      "title": "DiagramConnection",
+      "type": "object"
+    },
+    "DiagramElement": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "node",
+            "label",
+            "axis",
+            "curve",
+            "region"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "label",
+        "description"
+      ],
+      "title": "DiagramElement",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "flow",
+        "schematic",
+        "graph",
+        "comparison",
+        "other"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "purpose": {
+      "title": "Purpose",
+      "type": "string"
+    },
+    "origin": {
+      "enum": [
+        "lecture_reconstruction",
+        "supplementary"
+      ],
+      "title": "Origin",
+      "type": "string"
+    },
+    "evidence_ids": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Evidence Ids",
+      "type": "array"
+    },
+    "elements": {
+      "items": {
+        "$ref": "#/$defs/DiagramElement"
+      },
+      "title": "Elements",
+      "type": "array"
+    },
+    "connections": {
+      "items": {
+        "$ref": "#/$defs/DiagramConnection"
+      },
+      "title": "Connections",
+      "type": "array"
+    },
+    "constraints": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Constraints",
+      "type": "array"
+    },
+    "unresolved_details": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Unresolved Details",
+      "type": "array"
+    }
+  },
+  "required": [
+    "id",
+    "kind",
+    "purpose",
+    "origin",
+    "evidence_ids",
+    "elements",
+    "connections",
+    "constraints",
+    "unresolved_details"
+  ],
+  "title": "Diagram",
+  "type": "object"
+}

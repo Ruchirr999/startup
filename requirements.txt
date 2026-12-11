@@ -1,0 +1,4 @@
+google-genai>=1.0,<3
+pydantic>=2.10,<3
+python-dotenv>=1,<2
+pytest>=8,<10

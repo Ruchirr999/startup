@@ -1,0 +1,337 @@
+{
+  "$defs": {
+    "ContentElement": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "explanation",
+            "equation",
+            "derivation",
+            "example",
+            "diagram",
+            "comparison",
+            "caveat"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "objective": {
+          "title": "Objective",
+          "type": "string"
+        },
+        "key_points": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Key Points",
+          "type": "array"
+        },
+        "evidence_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Evidence Ids",
+          "type": "array"
+        },
+        "diagram_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Diagram Id"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "objective",
+        "key_points",
+        "evidence_ids",
+        "diagram_id"
+      ],
+      "title": "ContentElement",
+      "type": "object"
+    },
+    "Diagram": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "flow",
+            "schematic",
+            "graph",
+            "comparison",
+            "other"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "purpose": {
+          "title": "Purpose",
+          "type": "string"
+        },
+        "origin": {
+          "enum": [
+            "lecture_reconstruction",
+            "supplementary"
+          ],
+          "title": "Origin",
+          "type": "string"
+        },
+        "evidence_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Evidence Ids",
+          "type": "array"
+        },
+        "elements": {
+          "items": {
+            "$ref": "#/$defs/DiagramElement"
+          },
+          "title": "Elements",
+          "type": "array"
+        },
+        "connections": {
+          "items": {
+            "$ref": "#/$defs/DiagramConnection"
+          },
+          "title": "Connections",
+          "type": "array"
+        },
+        "constraints": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Constraints",
+          "type": "array"
+        },
+        "unresolved_details": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Unresolved Details",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "purpose",
+        "origin",
+        "evidence_ids",
+        "elements",
+        "connections",
+        "constraints",
+        "unresolved_details"
+      ],
+      "title": "Diagram",
+      "type": "object"
+    },
+    "DiagramConnection": {
+      "additionalProperties": false,
+      "properties": {
+        "source_element_id": {
+          "title": "Source Element Id",
+          "type": "string"
+        },
+        "target_element_id": {
+          "title": "Target Element Id",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "directed": {
+          "title": "Directed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "source_element_id",
+        "target_element_id",
+        "label",
+        "directed"
+      ],
+      "title": "DiagramConnection",
+      "type": "object"
+    },
+    "DiagramElement": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "node",
+            "label",
+            "axis",
+            "curve",
+            "region"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "label",
+        "description"
+      ],
+      "title": "DiagramElement",
+      "type": "object"
+    },
+    "Exclusion": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence_id": {
+          "title": "Evidence Id",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "evidence_id",
+        "reason"
+      ],
+      "title": "Exclusion",
+      "type": "object"
+    },
+    "NoteBlock": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "order": {
+          "minimum": 1,
+          "title": "Order",
+          "type": "integer"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "learning_objective": {
+          "title": "Learning Objective",
+          "type": "string"
+        },
+        "topic_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Topic Ids",
+          "type": "array"
+        },
+        "evidence_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Evidence Ids",
+          "type": "array"
+        },
+        "prerequisite_block_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Prerequisite Block Ids",
+          "type": "array"
+        },
+        "elements": {
+          "items": {
+            "$ref": "#/$defs/ContentElement"
+          },
+          "minItems": 1,
+          "title": "Elements",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "order",
+        "title",
+        "learning_objective",
+        "topic_ids",
+        "evidence_ids",
+        "prerequisite_block_ids",
+        "elements"
+      ],
+      "title": "NoteBlock",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "blocks": {
+      "items": {
+        "$ref": "#/$defs/NoteBlock"
+      },
+      "minItems": 1,
+      "title": "Blocks",
+      "type": "array"
+    },
+    "diagrams": {
+      "items": {
+        "$ref": "#/$defs/Diagram"
+      },
+      "title": "Diagrams",
+      "type": "array"
+    },
+    "excluded_evidence": {
+      "items": {
+        "$ref": "#/$defs/Exclusion"
+      },
+      "title": "Excluded Evidence",
+      "type": "array"
+    },
+    "uncertainties": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Uncertainties",
+      "type": "array"
+    }
+  },
+  "required": [
+    "blocks",
+    "diagrams",
+    "excluded_evidence",
+    "uncertainties"
+  ],
+  "title": "BlockPlan",
+  "type": "object"
+}
