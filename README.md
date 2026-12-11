@@ -50,10 +50,10 @@ The demo is a small synthetic Ohm's law fixture. It never accesses a video or Ge
 ## Modules
 
 - `models.py`: strict Pydantic contracts.
-- `validation.py`: URL normalization, IDs, timestamps, coverage and diagram checks.
+- `validation.py`: URL normalization, IDs, timestamps (`fit_span` 5s end tolerance), uncovered-topic checks, audit ID normalization, coverage and diagram checks.
 - `prompts.py`: evidence extraction, block planning and source-audit instructions.
-- `provider.py`: Gemini adapter with structured outputs and bounded request timeout.
-- `__main__.py`: CLI orchestration, checkpoints, version metadata and reports.
+- `provider.py`: Gemini adapter with structured outputs, 10-minute default timeout (`GEMINI_TIMEOUT_MS`), and bounded retries on transient `429`/`503`/`504` errors (skipping daily quota limits).
+- `__main__.py`: CLI orchestration, oEmbed/duration preflight, auto-routing > 360s videos to `segmented.py`, pre-save validation (`*.rejected.json`), checkpoints and reports.
 - `tests/`: offline regression and mocked provider tests.
 
 ## Limitations
@@ -76,13 +76,13 @@ The Gemini adapter uses LOW thinking for Gemini 3 and a 32,768-token output limi
 
 ## Segmented extraction
 
-Run `python -m lecture_planner.segmented URL --duration SECONDS` to extract overlapping six-minute clips, build plans per clip, audit coverage, and extract up to three audit-identified missing regions before re-auditing. `--duration` is an explicit source-duration input, not independent metadata verification. Use `--prior-audit PATH` to seed known omissions. Resume with identical URL/duration and `--resume runs/segmented-RUN_ID`; completed stages are reused.
+Videos longer than `360` seconds (detected automatically via `fetch_youtube_duration()` during preflight) are routed to `segmented.py` automatically when running `python -m lecture_planner URL`. You can also invoke `python -m lecture_planner.segmented URL --duration SECONDS` directly to extract overlapping six-minute clips, build plans per clip, repair any declared topics with zero evidence (`tfix*`), audit coverage, and extract up to three audit-identified missing regions (`fix*`) before re-auditing. Use `--prior-audit PATH` to seed known omissions. Resume with identical URL/duration and `--resume runs/segmented-RUN_ID`; completed stages are reused.
 
-Clip timestamps are requested relative to the clip and converted to lecture time once. IDs are namespaced per segment. Overlap evidence is retained for traceability, so adjacent blocks may repeat boundary concepts; semantic deduplication is not yet implemented. Supplemental recovery blocks are appended. Unknown audit references remain warnings. The first segmented live run hit the free-tier daily request limit after two extractions and one segment plan; the automatic omission-recovery path has not yet been verified end-to-end on that lecture. No paid fallback is used.
+Clip timestamps are requested relative to the clip and converted to lecture time once. IDs are namespaced per segment. Overlap evidence is retained for traceability, so adjacent blocks may repeat boundary concepts; semantic deduplication is not yet implemented. Supplemental recovery blocks are appended. Unknown audit references are normalized to parent block IDs or flagged as warnings.
 
 ## Input and equation checks
 
-Both live entry points now run a cached input assessment before extraction. It distinguishes ready, inaccessible, non-educational, insufficient-content and unsupported inputs. A ready verdict must identify usable audio or visuals. This is a model-based assessment, not a guarantee against misclassification or prompt injection. API refusals and service errors still stop safely; no dummy lecture is substituted. Assessment adds one request for a new source/run and is retained on resume.
+Both live entry points run a fast YouTube oEmbed preflight (`preflight_youtube()`) and watch-page duration check (`fetch_youtube_duration()`) before extraction, saving `input-assessment.json` without consuming a Gemini video call or hitting full-video preflight timeouts. Private/unavailable videos are still rejected cleanly via `require_ready()`.
 
 Content elements now accept a nullable `latex` field. New equation elements should populate it with bare LaTeX. Existing plans remain readable; missing formula fields generate review warnings. KaTeX validates syntax and renders a standalone MathML equation gallery (`equations.html`) alongside `math-validation.json`. Node.js is required; install the locked renderer dependency with `npm ci --prefix math_renderer --ignore-scripts`. Unsafe links/HTML/macro definitions are rejected. Renderer failure produces not_checked warnings, not a false pass.
 
