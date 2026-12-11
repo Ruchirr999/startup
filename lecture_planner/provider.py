@@ -1,10 +1,15 @@
 import os
 import json
+import time
 from pathlib import Path
 from .repair import clean_timestamps
 from google import genai
 from google.genai import types
 from .prompts import SYSTEM
+
+DEFAULT_TIMEOUT_MS = 600_000
+TRANSIENT_STATUS_CODES = {429, 503, 504}
+MAX_TRANSIENT_ATTEMPTS = 3
 
 class Gemini:
     def __init__(self, model):
@@ -12,7 +17,9 @@ class Gemini:
         if not key:
             raise ValueError('Set GEMINI_API_KEY in .env using a free-tier Google AI Studio project. Do not paste it into chat.')
         self.model = model
-        self.client = genai.Client(api_key=key, http_options=types.HttpOptions(timeout=180_000, retry_options=types.HttpRetryOptions(attempts=1)))
+        timeout_ms = int(os.getenv('GEMINI_TIMEOUT_MS', DEFAULT_TIMEOUT_MS))
+        self.max_transient_attempts = MAX_TRANSIENT_ATTEMPTS
+        self.client = genai.Client(api_key=key, http_options=types.HttpOptions(timeout=timeout_ms, retry_options=types.HttpRetryOptions(attempts=1)))
         self.usage = []
 
     def generate(self, prompt, schema, video_url=None, raw_path=None, repair_allowed=True, completion_retry=True, video_range=None):
@@ -20,23 +27,33 @@ class Gemini:
         if video_url:
             parts.insert(0, types.Part(file_data=types.FileData(file_uri=video_url),
                 video_metadata=types.VideoMetadata(start_offset=f'{video_range[0]}s', end_offset=f'{video_range[1]}s') if video_range else None))
-        try:
-            response = self.client.models.generate_content(
-                model=self.model, contents=types.Content(role='user', parts=parts),
-                config=types.GenerateContentConfig(
-                    system_instruction=SYSTEM,
-                    thinking_config=(types.ThinkingConfig(thinking_level="LOW") if self.model.startswith("gemini-3") else None),
-                    response_mime_type='application/json', response_json_schema=schema.model_json_schema(),
-                    max_output_tokens=32768,
-                ),
-            )
-        except Exception as exc:
-            # Provider messages can contain request data; never dump credentials or payloads.
-            code = getattr(exc, 'code', None)
-            error = RuntimeError(f'Gemini request failed ({code or type(exc).__name__}).')
-            error.code = code
-            error.detail = str(getattr(exc, 'message', '')).replace(os.getenv('GEMINI_API_KEY', 'never-a-real-key'), '[REDACTED]')
-            raise error from None
+        max_attempts = getattr(self, 'max_transient_attempts', MAX_TRANSIENT_ATTEMPTS)
+        response = None
+        for attempt in range(1, max_attempts + 1):
+            try:
+                response = self.client.models.generate_content(
+                    model=self.model, contents=types.Content(role='user', parts=parts),
+                    config=types.GenerateContentConfig(
+                        system_instruction=SYSTEM,
+                        thinking_config=(types.ThinkingConfig(thinking_level="LOW") if self.model.startswith("gemini-3") else None),
+                        response_mime_type='application/json', response_json_schema=schema.model_json_schema(),
+                        max_output_tokens=32768,
+                    ),
+                )
+                break
+            except Exception as exc:
+                # Provider messages can contain request data; never dump credentials or payloads.
+                code = getattr(exc, 'code', None)
+                is_transient = (code in TRANSIENT_STATUS_CODES) or isinstance(exc, TimeoutError)
+                if is_transient and attempt < max_attempts:
+                    delay = 2 ** attempt
+                    print(f'Transient Gemini error ({code or type(exc).__name__}); retrying in {delay}s ({attempt}/{max_attempts})', flush=True)
+                    time.sleep(delay)
+                    continue
+                error = RuntimeError(f'Gemini request failed ({code or type(exc).__name__}).')
+                error.code = code
+                error.detail = str(getattr(exc, 'message', '')).replace(os.getenv('GEMINI_API_KEY', 'never-a-real-key'), '[REDACTED]')
+                raise error from None
         self.usage.append(response.usage_metadata.model_dump(mode='json') if response.usage_metadata else {})
         if raw_path and response.text:
             Path(raw_path).write_text(response.text)

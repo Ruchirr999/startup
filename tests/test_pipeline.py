@@ -156,3 +156,47 @@ def test_invalid_exclusion_receives_one_validated_repair():
     assert len(calls)==1
     with pytest.raises(ValueError):
         validate_or_repair_plan(e,invalid,SimpleNamespace(generate=lambda *a,**k:invalid))
+
+
+def test_small_timestamp_overshoot_is_trimmed():
+    e,p=fixture(); e.evidence[0].spans[0].end_seconds=61
+    validate_plan(e,p)
+    assert e.evidence[0].spans[0].end_seconds == 60
+
+
+def test_preflight_youtube_oembed(monkeypatch):
+    import io
+    from urllib.error import HTTPError
+    from lecture_planner import input_gate
+    class Resp(io.BytesIO):
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+    monkeypatch.setattr(input_gate, 'urlopen', lambda req, timeout=10: Resp(b'{"title":"Intro to Calculus"}'))
+    ok = input_gate.preflight_youtube('https://www.youtube.com/watch?v=abcdefghijk')
+    assert ok.status == 'ready' and ok.observed_subject == 'Intro to Calculus'
+    def fail(req, timeout=10):
+        raise HTTPError(req.full_url, 404, 'Not Found', {}, None)
+    monkeypatch.setattr(input_gate, 'urlopen', fail)
+    bad = input_gate.preflight_youtube('https://www.youtube.com/watch?v=abcdefghijk')
+    assert bad.status == 'inaccessible'
+
+
+def test_provider_retries_transient_504(monkeypatch):
+    from types import SimpleNamespace
+    from google.genai import types
+    import lecture_planner.provider as provider_mod
+    monkeypatch.setattr(provider_mod.time, 'sleep', lambda s: None)
+    e,_=fixture()
+    calls=[]
+    def generate_content(**kwargs):
+        calls.append(kwargs)
+        if len(calls) == 1:
+            err = RuntimeError('Gateway Timeout')
+            err.code = 504
+            raise err
+        return SimpleNamespace(candidates=[SimpleNamespace(finish_reason=types.FinishReason.STOP)],text=e.model_dump_json(),usage_metadata=None)
+    client=Gemini.__new__(Gemini)
+    client.model='test-model'; client.usage=[]; client.max_transient_attempts=3
+    client.client=SimpleNamespace(models=SimpleNamespace(generate_content=generate_content))
+    assert client.generate('test', LectureEvidence) == e
+    assert len(calls) == 2
