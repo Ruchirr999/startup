@@ -33,3 +33,49 @@ def test_audit_element_reference_mapping():
     a=normalize_audit(a,p,60)
     assert a.issues[0].block_ids==['b1']
     assert 'unknown' in a.issues[0].description
+
+
+def test_merge_deduplicates_overlapping_boundary_blocks():
+    from lecture_planner.validation import validate_plan
+    e1, p1 = fixture()
+    e2, p2 = fixture()
+    e1_loc = locate_segment(e1, 0, 60, 120, 's1')
+    e2_loc = locate_segment(e2, 45, 105, 120, 's2')
+    for p, pfx in ((p1, 's1'), (p2, 's2')):
+        for b in p.blocks:
+            b.topic_ids = [f'{pfx}_{t}' for t in b.topic_ids]
+            b.evidence_ids = [f'{pfx}_{eid}' for eid in b.evidence_ids]
+            for el in b.elements:
+                el.evidence_ids = [f'{pfx}_{eid}' for eid in el.evidence_ids]
+        for d in p.diagrams:
+            d.evidence_ids = [f'{pfx}_{eid}' for eid in d.evidence_ids]
+    ev, plan = merge([(e1_loc, p1), (e2_loc, p2)])
+    assert len(plan.blocks) == 1
+    assert len(plan.diagrams) == 1
+    assert len(plan.excluded_evidence) == 1
+    assert 'Duplicate boundary coverage' in plan.excluded_evidence[0].reason
+    validate_plan(ev, plan)
+
+
+def test_locate_audit_offsets_and_maps_elements():
+    from lecture_planner.segmented import locate_audit
+    from lecture_planner.models import Span
+    a = Audit(
+        issues=[AuditIssue(severity='warning', description='check', span=Span(start_seconds=10, end_seconds=20), block_ids=['c1'])],
+        coverage_assessment='ok',
+    )
+    out = locate_audit(a, 300, 660, 1000, 'g2', {'c1': 'b1'})
+    assert out.issues[0].block_ids == ['g2_b1']
+    assert out.issues[0].span.start_seconds == 310
+    assert out.issues[0].span.end_seconds == 320
+
+
+def test_build_block_records_includes_canvas_and_notebook_metadata():
+    from lecture_planner.validation import build_block_records
+    _, p = fixture()
+    recs = build_block_records(p, '00000000-0000-0000-0000-000000000001', notebook_id='nb1', chapter_id='ch2')
+    assert len(recs) == 1
+    assert recs[0]['notebook_id'] == 'nb1'
+    assert recs[0]['chapter_id'] == 'ch2'
+    assert recs[0]['edit_source'] == 'ai_generated'
+    assert recs[0]['canvas_bounds'] == {'x': 0, 'y': 0, 'width': 640, 'height': 280}

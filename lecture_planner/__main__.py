@@ -3,13 +3,13 @@ import json
 import os
 import sys
 from pathlib import Path
-from uuid import uuid4, uuid5, UUID
+from uuid import uuid4
 from dotenv import load_dotenv
 from .models import LectureEvidence, BlockPlan, Audit
 from .input_gate import InputAssessment, InputRejected, fetch_youtube_duration, preflight_youtube, require_ready
 from .math_quality import check_math
 from .diagrams import export_diagrams
-from .validation import normalize_youtube, validate_evidence, validate_plan, validate_audit, normalize_audit, content_hash
+from .validation import normalize_youtube, validate_evidence, validate_plan, validate_audit, normalize_audit, build_block_records
 from .prompts import EXTRACT, PLAN, AUDIT
 from .planning import validate_or_repair_plan
 
@@ -45,6 +45,9 @@ def main():
     parser.add_argument('--language', default='English')
     parser.add_argument('--output', type=Path, default=Path('runs'))
     parser.add_argument('--resume', type=Path, help='Resume a failed run using its persisted checkpoints')
+    parser.add_argument('--notebook-id', default=None, help='Optional notebook ID for block_records')
+    parser.add_argument('--chapter-id', default=None, help='Optional chapter ID for block_records')
+    parser.add_argument('--workers', type=int, default=int(os.getenv('LECTURE_SEGMENT_WORKERS', '1')), help='Concurrent segment workers for long lectures')
     parser.add_argument('--demo', action='store_true', help='Offline synthetic example; never calls Gemini')
     args = parser.parse_args()
     client = None
@@ -57,13 +60,15 @@ def main():
             if manifest.get('config', {}).get('pipeline_version') == 'segmented-1':
                 from .segmented import run_segmented
                 return run_segmented(url, manifest['config']['duration_seconds'], model=args.model,
-                                     language=args.language, output=args.output, resume=args.resume)
+                                     language=args.language, output=args.output, resume=args.resume,
+                                     notebook_id=args.notebook_id, chapter_id=args.chapter_id, workers=args.workers)
         elif not args.demo:
             actual_duration = fetch_youtube_duration(url)
             if actual_duration and actual_duration > 360:
                 print(f'Lecture duration {int(actual_duration)}s > 360s; routing to segmented pipeline', flush=True)
                 from .segmented import run_segmented
-                return run_segmented(url, actual_duration, model=args.model, language=args.language, output=args.output)
+                return run_segmented(url, actual_duration, model=args.model, language=args.language,
+                                     output=args.output, notebook_id=args.notebook_id, chapter_id=args.chapter_id, workers=args.workers)
         config = {'schema_version': '1.0', 'pipeline_version': '1.0', 'video_id': video_id,
                   'url': url, 'model': args.model, 'language': args.language, 'demo': args.demo}
         if not args.demo:
@@ -142,14 +147,10 @@ def main():
                         or any(d.unresolved_details for d in plan.diagrams)
                         or bool(plan.excluded_evidence))
         status = 'demo' if args.demo else ('needs_review' if needs_review else 'draft_ready_for_human_review')
-        namespace = UUID(manifest['run_id'])
         result = {'schema_version': '1.0', 'status': status, 'source': config,
                   'evidence': evidence.model_dump(mode='json'), 'plan': plan.model_dump(mode='json'),
                   'audit': audit.model_dump(mode='json'),
-                  'block_records': [{'block_id': str(uuid5(namespace, b.id)), 'local_id': b.id,
-                      'revision': 1, 'content_hash': content_hash(b.model_dump(mode='json', exclude={'id', 'order'})),
-                      'search_text': ' '.join([b.title, b.learning_objective] + [p for el in b.elements for p in el.key_points])}
-                      for b in plan.blocks]}
+                  'block_records': build_block_records(plan, manifest['run_id'], args.notebook_id, args.chapter_id)}
         result['diagram_assets'] = export_diagrams(plan, evidence, url, run, client)
         if not args.demo and result['diagram_assets']:
             status='needs_review'
