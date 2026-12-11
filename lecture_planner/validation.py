@@ -35,15 +35,40 @@ def unique(records, label):
     return set(ids)
 
 
+# Model-reported times can overshoot the model-reported duration by a few seconds.
+END_TOLERANCE_SECONDS = 5
+
+
+def fit_span(span, duration, label):
+    if span.end_seconds <= duration:
+        return
+    if span.start_seconds < duration and span.end_seconds - duration <= END_TOLERANCE_SECONDS:
+        span.end_seconds = duration
+        return
+    raise ValueError(f'Timestamp exceeds reported lecture duration: {label} is '
+                     f'{span.start_seconds:g}s to {span.end_seconds:g}s, duration is {duration:g}s')
+
+
 def validate_evidence(lecture):
     topics = unique(lecture.topics, 'topic')
     unique(lecture.evidence, 'evidence')
     for e in lecture.evidence:
         if e.topic_id not in topics:
             raise ValueError(f'Unknown topic on evidence {e.id}')
-    spans = [t.span for t in lecture.topics] + [s for e in lecture.evidence for s in e.spans] + [g.span for g in lecture.unexamined_or_unclear]
-    if any(s.end_seconds > lecture.duration_seconds for s in spans):
-        raise ValueError('Timestamp exceeds reported lecture duration')
+    spans = ([(f'topic {t.id}', t.span) for t in lecture.topics]
+             + [(f'evidence {e.id}', s) for e in lecture.evidence for s in e.spans]
+             + [('unclear region', g.span) for g in lecture.unexamined_or_unclear])
+    for label, span in spans:
+        fit_span(span, lecture.duration_seconds, label)
+
+
+def validate_audit(lecture, plan, audit):
+    blocks = {b.id for b in plan.blocks}
+    for issue in audit.issues:
+        if not set(issue.block_ids) <= blocks:
+            raise ValueError('Audit references unknown block')
+        if issue.span:
+            fit_span(issue.span, lecture.duration_seconds, 'audit issue')
 
 
 def validate_plan(lecture, plan):

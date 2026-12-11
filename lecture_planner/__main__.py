@@ -6,7 +6,7 @@ from pathlib import Path
 from uuid import uuid4, uuid5, UUID
 from dotenv import load_dotenv
 from .models import LectureEvidence, BlockPlan, Audit
-from .validation import normalize_youtube, validate_evidence, validate_plan, content_hash
+from .validation import normalize_youtube, validate_evidence, validate_plan, validate_audit, content_hash
 from .prompts import EXTRACT, PLAN, AUDIT
 
 
@@ -63,31 +63,36 @@ def main():
         save(run / 'manifest.json', manifest)
         fixture = json.loads((Path(__file__).resolve().parents[1] / 'examples/demo.json').read_text()) if args.demo else None
 
-        def stage(name, schema, prompt, video=False):
+        def stage(name, schema, prompt, check, video=False):
             manifest['status'] = name
             save(run / 'manifest.json', manifest)
             path = run / f'{name}.json'
             if path.exists():
                 print(f'Reusing {name}', flush=True)
-                return schema.model_validate_json(path.read_text())
+                result = schema.model_validate_json(path.read_text())
+                try:
+                    check(result)
+                except ValueError as exc:
+                    raise ValueError(f'{exc}. Delete {path} and resume to regenerate it') from None
+                return result
             print(f'Running {name}', flush=True)
             result = schema.model_validate(fixture[name]) if fixture else client.generate(prompt, schema, url if video else None)
+            try:
+                check(result)
+            except ValueError:
+                # Keep for inspection, but under a name that resume will not reuse.
+                save(run / f'{name}.rejected.json', result.model_dump(mode='json'))
+                raise
             save(path, result.model_dump(mode='json'))
             if client:
                 manifest['completed_calls'].append({'stage': name, 'usage': client.usage[-1]})
             save(run / 'manifest.json', manifest)
             return result
 
-        evidence = stage('evidence', LectureEvidence, EXTRACT + '\nOutput language: ' + args.language, True)
-        validate_evidence(evidence)
-        plan = stage('plan', BlockPlan, PLAN + '\nOutput language: ' + args.language + '\nSOURCE DATA:\n' + evidence.model_dump_json())
-        validate_plan(evidence, plan)
-        audit = stage('audit', Audit, AUDIT + '\nEVIDENCE:\n' + evidence.model_dump_json() + '\nPLAN:\n' + plan.model_dump_json(), True)
-        for issue in audit.issues:
-            if not set(issue.block_ids) <= {b.id for b in plan.blocks}:
-                raise ValueError('Audit references unknown block')
-            if issue.span and issue.span.end_seconds > evidence.duration_seconds:
-                raise ValueError('Audit timestamp exceeds lecture duration')
+        evidence = stage('evidence', LectureEvidence, EXTRACT + '\nOutput language: ' + args.language, validate_evidence, True)
+        plan = stage('plan', BlockPlan, PLAN + '\nOutput language: ' + args.language + '\nSOURCE DATA:\n' + evidence.model_dump_json(), lambda p: validate_plan(evidence, p))
+        audit = stage('audit', Audit, AUDIT + '\nEVIDENCE:\n' + evidence.model_dump_json() + '\nPLAN:\n' + plan.model_dump_json(),
+                      lambda a: validate_audit(evidence, plan, a), True)
         needs_review = (any(i.severity == 'blocking' for i in audit.issues)
                         or bool(evidence.unexamined_or_unclear) or bool(plan.uncertainties)
                         or any(e.uncertainty for e in evidence.evidence)

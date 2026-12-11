@@ -85,3 +85,8 @@ def test_provider_rejects_truncated_response():
         SimpleNamespace(candidates=[SimpleNamespace(finish_reason=types.FinishReason.MAX_TOKENS)],text='{}',usage_metadata=None)))
     with pytest.raises(RuntimeError,match='did not finish'):
         client.generate('test',LectureEvidence)
+
+def test_small_timestamp_overshoot_is_trimmed():
+    e,p=fixture(); e.evidence[0].spans[0].end_seconds=61
+    validate_plan(e,p)
+    assert e.evidence[0].spans[0].end_seconds == 60
