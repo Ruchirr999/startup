@@ -1,0 +1,999 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lecture Block Planner — Whiteboard</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
+  <style>
+    :root {
+      --bg: #f6f7fb;
+      --surface: #ffffff;
+      --surface-2: #f0f2f8;
+      --border: #dfe3ee;
+      --text: #182032;
+      --muted: #5e6a82;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --warn: #b45309;
+      --warn-soft: #fef3c7;
+      --ok: #15803d;
+      --ok-soft: #dcfce7;
+      --shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      background: var(--bg);
+      height: 100vh;
+      display: flex;
+      overflow: hidden;
+    }
+
+    /* Left Sidebar */
+    .sidebar {
+      width: 290px;
+      min-width: 260px;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+    .sidebar-header {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .sidebar-header h1 {
+      font-size: 15px;
+      margin: 0;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 7px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .btn:hover { background: var(--surface-2); }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .btn-primary:hover { background: #1d4ed8; }
+    .btn-active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .new-run-form {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-2);
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .new-run-form.open { display: flex; }
+    .new-run-form input, .new-run-form select {
+      width: 100%;
+      padding: 7px 9px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 12px;
+      background: #fff;
+    }
+    .row-inline { display: flex; gap: 6px; align-items: center; font-size: 12px; }
+    .job-banner {
+      padding: 8px 14px;
+      font-size: 12px;
+      background: var(--accent-soft);
+      border-bottom: 1px solid #bfdbfe;
+      color: #1e40af;
+      display: none;
+    }
+    .job-banner.open { display: block; }
+    .tree {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 10px 24px;
+    }
+    .nb-group { margin-bottom: 12px; }
+    .nb-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      padding: 4px 8px;
+    }
+    .ch-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+      padding: 4px 10px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .run-item {
+      padding: 8px 10px 8px 20px;
+      border-radius: 8px;
+      cursor: pointer;
+      margin: 2px 0;
+      border: 1px solid transparent;
+    }
+    .run-item:hover { background: var(--surface-2); }
+    .run-item.active {
+      background: var(--accent-soft);
+      border-color: #bfdbfe;
+    }
+    .run-item-title {
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.3;
+      margin-bottom: 3px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .run-item-meta {
+      font-size: 11px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Main Column */
+    .main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      height: 100vh;
+    }
+    .toolbar {
+      height: 52px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .toolbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .lecture-title {
+      font-size: 14px;
+      font-weight: 700;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 420px;
+    }
+    .pill {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .pill.warn { background: var(--warn-soft); color: var(--warn); }
+    .pill.ok { background: var(--ok-soft); color: var(--ok); }
+    .toolbar-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    /* Canvas */
+    .canvas-wrap {
+      flex: 1;
+      position: relative;
+      overflow: auto;
+      background-color: #f8f9fc;
+      background-image: radial-gradient(#d1d7e6 1px, transparent 1px);
+      background-size: 22px 22px;
+    }
+    .canvas-stage {
+      position: relative;
+      width: 3200px;
+      height: 3600px;
+      transform-origin: 0 0;
+    }
+    .marquee {
+      position: absolute;
+      border: 2px dashed var(--accent);
+      background: rgba(37, 99, 235, 0.08);
+      pointer-events: none;
+      display: none;
+      z-index: 50;
+    }
+    .empty-state {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted);
+      font-size: 14px;
+      pointer-events: none;
+    }
+
+    /* NoteBlock Card */
+    .block-card {
+      position: absolute;
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      transition: box-shadow 0.15s ease, border-color 0.15s ease;
+    }
+    .block-card.selected {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18), var(--shadow);
+    }
+    .block-card.pulse {
+      border-color: #f59e0b;
+      box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.28), var(--shadow);
+    }
+    .block-header {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      background: #fafbfe;
+      border-radius: 11px 11px 0 0;
+      cursor: grab;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      user-select: none;
+    }
+    .block-header:active { cursor: grabbing; }
+    .block-title-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+    .order-badge {
+      background: var(--accent);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      border-radius: 6px;
+      padding: 2px 6px;
+      flex-shrink: 0;
+    }
+    .block-title {
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1.3;
+    }
+    .block-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .ts-link {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 2px 7px;
+      border-radius: 5px;
+      text-decoration: none;
+    }
+    .ts-link:hover { text-decoration: underline; }
+    .block-body {
+      padding: 11px 13px 13px;
+      font-size: 13px;
+      line-height: 1.48;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .objective {
+      color: var(--muted);
+      font-size: 12.5px;
+      margin: 0;
+    }
+    .element-box {
+      border-top: 1px dashed var(--border);
+      padding-top: 8px;
+    }
+    .element-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+    .kind-tag {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: var(--surface-2);
+      color: var(--muted);
+    }
+    .element-obj {
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+    .math-block {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 8px 10px;
+      margin: 6px 0;
+      overflow-x: auto;
+      text-align: center;
+    }
+    .diagram-box {
+      margin: 6px 0;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #fff;
+      padding: 6px;
+      text-align: center;
+    }
+    .diagram-box img {
+      max-width: 100%;
+      height: auto;
+      display: block;
+      margin: 0 auto;
+    }
+    .kp-list {
+      margin: 4px 0 0 16px;
+      padding: 0;
+    }
+    .kp-list li {
+      margin-bottom: 4px;
+    }
+    .edit-inline {
+      border-top: 1px solid var(--border);
+      padding: 10px 12px;
+      background: var(--surface-2);
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      border-radius: 0 0 11px 11px;
+    }
+    .edit-inline.open { display: flex; }
+    .edit-inline input, .edit-inline textarea {
+      width: 100%;
+      padding: 6px 8px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 12px;
+      font-family: inherit;
+    }
+
+    /* Bottom Prompter */
+    .prompter-wrap {
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+    }
+    .answer-drawer {
+      display: none;
+      max-height: 220px;
+      overflow-y: auto;
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+      background: #fafbfe;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .answer-drawer.open { display: block; }
+    .answer-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .prompter-bar {
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .prompter-bar select {
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 12px;
+      background: #fff;
+    }
+    .prompter-bar input {
+      flex: 1;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <h1>Lecture Whiteboard</h1>
+      <button class="btn btn-primary" id="toggleNewRun">+ New</button>
+    </div>
+
+    <form class="new-run-form" id="newRunForm">
+      <input type="url" id="runUrl" placeholder="YouTube URL (e.g. https://www.youtube.com/watch?v=...)" />
+      <div class="row-inline">
+        <input type="text" id="runNotebook" placeholder="Notebook (e.g. Calculus)" />
+        <input type="text" id="runChapter" placeholder="Chapter (e.g. Derivatives)" />
+      </div>
+      <div class="row-inline">
+        <input type="text" id="runModel" placeholder="Model (optional)" value="gemini-3-flash-preview" />
+        <label class="row-inline" style="white-space:nowrap;">
+          <input type="checkbox" id="runDemo" style="width:auto;" /> Demo
+        </label>
+      </div>
+      <button type="submit" class="btn btn-primary">Generate Blocks</button>
+    </form>
+
+    <div class="job-banner" id="jobBanner"></div>
+    <div class="tree" id="sidebarTree">Loading runs…</div>
+  </aside>
+
+  <main class="main">
+    <header class="toolbar">
+      <div class="toolbar-left">
+        <span class="lecture-title" id="lectureTitle">Select a lecture from the sidebar</span>
+        <span class="pill" id="lectureStatus" style="display:none;"></span>
+        <a class="ts-link" id="lectureLink" href="#" target="_blank" rel="noopener" style="display:none;">YouTube ↗</a>
+      </div>
+      <div class="toolbar-right">
+        <span class="pill" id="selectionPill">0 selected</span>
+        <button class="btn" id="clearSelectionBtn" title="Clear selection">Clear</button>
+        <button class="btn" id="areaModeBtn" title="Drag on canvas to select blocks in an area">Area Select</button>
+        <button class="btn" id="autoArrangeBtn" title="Arrange blocks into a 2-column grid">Auto-Grid</button>
+        <button class="btn" id="zoomOutBtn">-</button>
+        <span class="pill" id="zoomLabel">100%</span>
+        <button class="btn" id="zoomInBtn">+</button>
+      </div>
+    </header>
+
+    <div class="canvas-wrap" id="canvasWrap">
+      <div class="canvas-stage" id="canvasStage">
+        <div class="marquee" id="marquee"></div>
+        <div class="empty-state" id="emptyState">Choose a lecture run on the left or click "+ New" to generate blocks.</div>
+      </div>
+    </div>
+
+    <section class="prompter-wrap">
+      <div class="answer-drawer" id="answerDrawer">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+          <strong style="font-size:12px;color:var(--muted);">Prompter Response</strong>
+          <button class="btn" id="closeDrawerBtn" style="padding:2px 7px;">Hide</button>
+        </div>
+        <div id="answerText" style="white-space:pre-wrap;"></div>
+        <div class="answer-chips" id="answerChips"></div>
+      </div>
+      <form class="prompter-bar" id="prompterForm">
+        <select id="queryMode">
+          <option value="ask">Ask / Edit</option>
+          <option value="locate">Locate on Canvas</option>
+        </select>
+        <input type="text" id="queryInput" placeholder="Ask about selected blocks, or ask 'where is power rule?'..." />
+        <button type="submit" class="btn btn-primary">Send</button>
+      </form>
+    </section>
+  </main>
+
+  <script>
+    const state = {
+      runs: [],
+      notebooks: {},
+      currentRunId: null,
+      currentData: null,
+      selectedIds: new Set(),
+      zoom: 1,
+      areaMode: false,
+      activeJobId: null,
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function formatTime(sec) {
+      const s = Math.max(0, Math.floor(sec));
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      return `${m}:${String(r).padStart(2, '0')}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function renderMathIn(el) {
+      if (window.renderMathInElement) {
+        try {
+          window.renderMathInElement(el, {
+            delimiters: [
+              { left: '$$', right: '$$', display: true },
+              { left: '$', right: '$', display: false },
+            ],
+            throwOnError: false,
+          });
+        } catch (_) {}
+      }
+    }
+
+    async function loadRuns(selectRunId = null) {
+      const res = await fetch('/api/runs');
+      const data = await res.json();
+      state.runs = data.runs || [];
+      state.notebooks = data.notebooks || {};
+      renderSidebar();
+      if (selectRunId) {
+        await openRun(selectRunId);
+      } else if (!state.currentRunId && state.runs.length > 0) {
+        await openRun(state.runs[0].run_id);
+      }
+    }
+
+    function renderSidebar() {
+      const tree = $('sidebarTree');
+      const nbNames = Object.keys(state.notebooks);
+      if (!nbNames.length) {
+        tree.innerHTML = '<div style="padding:12px;color:var(--muted);font-size:12px;">No runs yet. Click + New above.</div>';
+        return;
+      }
+      tree.innerHTML = '';
+      for (const nb of nbNames) {
+        const nbDiv = document.createElement('div');
+        nbDiv.className = 'nb-group';
+        nbDiv.innerHTML = `<div class="nb-title">${escapeHtml(nb)}</div>`;
+        const chapters = state.notebooks[nb];
+        for (const ch of Object.keys(chapters)) {
+          const chDiv = document.createElement('div');
+          chDiv.innerHTML = `<div class="ch-title">📁 ${escapeHtml(ch)}</div>`;
+          for (const run of chapters[ch]) {
+            const item = document.createElement('div');
+            item.className = 'run-item' + (run.run_id === state.currentRunId ? ' active' : '');
+            item.innerHTML = `
+              <div class="run-item-title" title="${escapeHtml(run.title)}">${escapeHtml(run.title)}</div>
+              <div class="run-item-meta">
+                <span>${run.block_count} blocks · ${run.diagram_count} diagrams</span>
+                <span>${escapeHtml(run.status)}</span>
+              </div>
+            `;
+            item.onclick = () => openRun(run.run_id);
+            chDiv.appendChild(item);
+          }
+          nbDiv.appendChild(chDiv);
+        }
+        tree.appendChild(nbDiv);
+      }
+    }
+
+    async function openRun(runId) {
+      const res = await fetch(`/api/runs/${encodeURIComponent(runId)}`);
+      if (!res.ok) return;
+      state.currentRunId = runId;
+      state.currentData = await res.json();
+      state.selectedIds.clear();
+      updateSelectionUI();
+      renderSidebar();
+      renderCanvas();
+    }
+
+    function updateSelectionUI() {
+      $('selectionPill').textContent = `${state.selectedIds.size} selected`;
+      document.querySelectorAll('.block-card').forEach((card) => {
+        card.classList.toggle('selected', state.selectedIds.has(card.dataset.blockId));
+      });
+    }
+
+    function renderCanvas() {
+      const stage = $('canvasStage');
+      const data = state.currentData;
+      stage.querySelectorAll('.block-card').forEach((n) => n.remove());
+      if (!data) {
+        $('emptyState').style.display = 'flex';
+        return;
+      }
+      $('emptyState').style.display = 'none';
+
+      const evTitle = data.evidence?.title || state.currentRunId;
+      $('lectureTitle').textContent = evTitle;
+      const statusEl = $('lectureStatus');
+      statusEl.style.display = 'inline-block';
+      statusEl.textContent = data.status || 'unknown';
+      statusEl.className = 'pill ' + (data.status === 'needs_review' ? 'warn' : 'ok');
+
+      const linkEl = $('lectureLink');
+      if (data.source?.url) {
+        linkEl.href = data.source.url;
+        linkEl.style.display = 'inline-block';
+      } else {
+        linkEl.style.display = 'none';
+      }
+
+      const evMap = Object.fromEntries((data.evidence?.evidence || []).map((e) => [e.id, e]));
+      const recMap = Object.fromEntries((data.block_records || []).map((r) => [r.local_id, r]));
+      const assetByDiagram = Object.fromEntries((data.diagram_assets || []).map((d) => [d.diagram_id, d]));
+      const blocks = [...(data.plan?.blocks || [])].sort((a, b) => a.order - b.order);
+
+      blocks.forEach((b, idx) => {
+        const rec = recMap[b.id] || {};
+        const bounds = rec.canvas_bounds || {
+          x: 40 + (idx % 2) * 520,
+          y: 40 + Math.floor(idx / 2) * 380,
+          width: 460,
+        };
+        const starts = [];
+        for (const eid of b.evidence_ids || []) {
+          for (const sp of evMap[eid]?.spans || []) {
+            if (typeof sp.start_seconds === 'number') starts.push(sp.start_seconds);
+          }
+        }
+        const firstSec = starts.length ? Math.floor(Math.min(...starts)) : null;
+        const tsUrl = firstSec !== null && data.source?.url ? `${data.source.url}&t=${firstSec}` : null;
+
+        const card = document.createElement('article');
+        card.className = 'block-card' + (state.selectedIds.has(b.id) ? ' selected' : '');
+        card.dataset.blockId = b.id;
+        card.style.left = `${bounds.x}px`;
+        card.style.top = `${bounds.y}px`;
+        card.style.width = `${bounds.width || 460}px`;
+
+        const elementsHtml = (b.elements || []).map((el) => {
+          const latexHtml = el.latex ? `<div class="math-block">$$${escapeHtml(el.latex)}$$</div>` : '';
+          let diagramHtml = '';
+          if (el.kind === 'diagram' && el.diagram_id) {
+            const asset = assetByDiagram[el.diagram_id];
+            if (asset && asset.svg) {
+              diagramHtml = `<div class="diagram-box"><img src="/api/runs/${encodeURIComponent(state.currentRunId)}/diagrams/${encodeURIComponent(asset.svg)}" alt="${escapeHtml(asset.purpose || el.diagram_id)}" /></div>`;
+            } else {
+              diagramHtml = `<div class="diagram-box"><span class="pill warn">Diagram ${escapeHtml(el.diagram_id)}: ${escapeHtml(asset?.status || 'pending')}</span></div>`;
+            }
+          }
+          const pointsHtml = (el.key_points || []).map((p) => `<li>${escapeHtml(p)}</li>`).join('');
+          return `
+            <div class="element-box">
+              <div class="element-head">
+                <span class="kind-tag">${escapeHtml(el.kind)}</span>
+                <span class="element-obj">${escapeHtml(el.objective)}</span>
+              </div>
+              ${latexHtml}
+              ${diagramHtml}
+              <ul class="kp-list">${pointsHtml}</ul>
+            </div>
+          `;
+        }).join('');
+
+        card.innerHTML = `
+          <div class="block-header">
+            <div class="block-title-row">
+              <span class="order-badge">#${b.order}</span>
+              <span class="block-title">${escapeHtml(b.title)}</span>
+            </div>
+            <div class="block-actions">
+              ${tsUrl ? `<a class="ts-link" href="${escapeHtml(tsUrl)}" target="_blank" rel="noopener">▶ ${formatTime(firstSec)}</a>` : ''}
+              <button class="btn select-btn" style="padding:2px 6px;">Select</button>
+              <button class="btn edit-btn" style="padding:2px 6px;">Edit</button>
+            </div>
+          </div>
+          <div class="block-body">
+            <p class="objective">${escapeHtml(b.learning_objective)}</p>
+            ${elementsHtml}
+          </div>
+          <div class="edit-inline">
+            <input type="text" class="edit-title" value="${escapeHtml(b.title)}" />
+            <textarea class="edit-obj" rows="2">${escapeHtml(b.learning_objective)}</textarea>
+            <div class="row-inline" style="justify-content:flex-end;">
+              <button type="button" class="btn cancel-edit-btn">Cancel</button>
+              <button type="button" class="btn btn-primary save-edit-btn">Save</button>
+            </div>
+          </div>
+        `;
+
+        card.querySelector('.select-btn').onclick = (ev) => {
+          ev.stopPropagation();
+          if (state.selectedIds.has(b.id)) state.selectedIds.delete(b.id);
+          else state.selectedIds.add(b.id);
+          updateSelectionUI();
+        };
+
+        const editPanel = card.querySelector('.edit-inline');
+        card.querySelector('.edit-btn').onclick = (ev) => {
+          ev.stopPropagation();
+          editPanel.classList.toggle('open');
+        };
+        card.querySelector('.cancel-edit-btn').onclick = () => editPanel.classList.remove('open');
+        card.querySelector('.save-edit-btn').onclick = async () => {
+          const title = card.querySelector('.edit-title').value.trim();
+          const learning_objective = card.querySelector('.edit-obj').value.trim();
+          const resp = await fetch(`/api/runs/${encodeURIComponent(state.currentRunId)}/blocks/${encodeURIComponent(b.id)}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ title, learning_objective }),
+          });
+          if (resp.ok) {
+            await openRun(state.currentRunId);
+          }
+        };
+
+        // Dragging on block header
+        const header = card.querySelector('.block-header');
+        header.addEventListener('mousedown', (ev) => {
+          if (ev.target.closest('button, a')) return;
+          ev.preventDefault();
+          const startX = ev.clientX;
+          const startY = ev.clientY;
+          const origX = parseFloat(card.style.left) || 0;
+          const origY = parseFloat(card.style.top) || 0;
+
+          const onMove = (mEv) => {
+            const dx = (mEv.clientX - startX) / state.zoom;
+            const dy = (mEv.clientY - startY) / state.zoom;
+            card.style.left = `${Math.max(0, Math.round(origX + dx))}px`;
+            card.style.top = `${Math.max(0, Math.round(origY + dy))}px`;
+          };
+          const onUp = async () => {
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onUp);
+            const newX = parseFloat(card.style.left) || 0;
+            const newY = parseFloat(card.style.top) || 0;
+            if (newX !== origX || newY !== origY) {
+              await fetch(`/api/runs/${encodeURIComponent(state.currentRunId)}/blocks/${encodeURIComponent(b.id)}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ canvas_bounds: { x: newX, y: newY, width: bounds.width || 460, height: card.offsetHeight } }),
+              });
+            }
+          };
+          window.addEventListener('mousemove', onMove);
+          window.addEventListener('mouseup', onUp);
+        });
+
+        stage.appendChild(card);
+        renderMathIn(card);
+      });
+    }
+
+    // Marquee area selection
+    const canvasWrap = $('canvasWrap');
+    const marquee = $('marquee');
+    canvasWrap.addEventListener('mousedown', (ev) => {
+      if (!state.areaMode || ev.target.closest('.block-card')) return;
+      const rect = $('canvasStage').getBoundingClientRect();
+      const sx = (ev.clientX - rect.left) / state.zoom;
+      const sy = (ev.clientY - rect.top) / state.zoom;
+      marquee.style.left = `${sx}px`;
+      marquee.style.top = `${sy}px`;
+      marquee.style.width = '0px';
+      marquee.style.height = '0px';
+      marquee.style.display = 'block';
+
+      const onMove = (mEv) => {
+        const cx = (mEv.clientX - rect.left) / state.zoom;
+        const cy = (mEv.clientY - rect.top) / state.zoom;
+        marquee.style.left = `${Math.min(sx, cx)}px`;
+        marquee.style.top = `${Math.min(sy, cy)}px`;
+        marquee.style.width = `${Math.abs(cx - sx)}px`;
+        marquee.style.height = `${Math.abs(cy - sy)}px`;
+      };
+      const onUp = () => {
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+        const mx = parseFloat(marquee.style.left);
+        const my = parseFloat(marquee.style.top);
+        const mw = parseFloat(marquee.style.width);
+        const mh = parseFloat(marquee.style.height);
+        marquee.style.display = 'none';
+        if (mw > 10 && mh > 10) {
+          document.querySelectorAll('.block-card').forEach((card) => {
+            const bx = parseFloat(card.style.left);
+            const by = parseFloat(card.style.top);
+            const bw = card.offsetWidth;
+            const bh = card.offsetHeight;
+            if (bx < mx + mw && bx + bw > mx && by < my + mh && by + bh > my) {
+              state.selectedIds.add(card.dataset.blockId);
+            }
+          });
+          updateSelectionUI();
+        }
+      };
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    });
+
+    $('areaModeBtn').onclick = () => {
+      state.areaMode = !state.areaMode;
+      $('areaModeBtn').classList.toggle('btn-active', state.areaMode);
+    };
+    $('clearSelectionBtn').onclick = () => {
+      state.selectedIds.clear();
+      updateSelectionUI();
+    };
+    $('zoomInBtn').onclick = () => {
+      state.zoom = Math.min(1.5, +(state.zoom + 0.1).toFixed(2));
+      $('canvasStage').style.transform = `scale(${state.zoom})`;
+      $('zoomLabel').textContent = `${Math.round(state.zoom * 100)}%`;
+    };
+    $('zoomOutBtn').onclick = () => {
+      state.zoom = Math.max(0.5, +(state.zoom - 0.1).toFixed(2));
+      $('canvasStage').style.transform = `scale(${state.zoom})`;
+      $('zoomLabel').textContent = `${Math.round(state.zoom * 100)}%`;
+    };
+
+    $('autoArrangeBtn').onclick = async () => {
+      if (!state.currentData) return;
+      const blocks = [...(state.currentData.plan?.blocks || [])].sort((a, b) => a.order - b.order);
+      for (let i = 0; i < blocks.length; i++) {
+        const b = blocks[i];
+        const x = 40 + (i % 2) * 510;
+        const y = 40 + Math.floor(i / 2) * 440;
+        await fetch(`/api/runs/${encodeURIComponent(state.currentRunId)}/blocks/${encodeURIComponent(b.id)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ canvas_bounds: { x, y, width: 460, height: 340 } }),
+        });
+      }
+      await openRun(state.currentRunId);
+    };
+
+    // New run form & job polling
+    $('toggleNewRun').onclick = () => $('newRunForm').classList.toggle('open');
+    $('newRunForm').onsubmit = async (ev) => {
+      ev.preventDefault();
+      const payload = {
+        url: $('runUrl').value.trim(),
+        notebook_id: $('runNotebook').value.trim() || null,
+        chapter_id: $('runChapter').value.trim() || null,
+        model: $('runModel').value.trim() || 'gemini-3-flash-preview',
+        demo: $('runDemo').checked,
+      };
+      const res = await fetch('/api/runs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || 'Failed to start run');
+        return;
+      }
+      $('newRunForm').classList.remove('open');
+      pollJob(data.job_id);
+    };
+
+    async function pollJob(jobId) {
+      const banner = $('jobBanner');
+      banner.classList.add('open');
+      banner.textContent = 'Starting lecture extraction…';
+      const timer = setInterval(async () => {
+        const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`);
+        if (!res.ok) { clearInterval(timer); return; }
+        const job = await res.json();
+        banner.textContent = `Job ${job.status}${job.run_id ? ` (${job.run_id})` : ''}…`;
+        if (job.status === 'completed') {
+          clearInterval(timer);
+          banner.textContent = 'Lecture ready!';
+          setTimeout(() => banner.classList.remove('open'), 3000);
+          await loadRuns(job.run_id);
+        } else if (job.status === 'failed') {
+          clearInterval(timer);
+          banner.textContent = `Failed: ${job.error || 'Unknown error'}`;
+        }
+      }, 1500);
+    }
+
+    // Bottom prompter
+    $('closeDrawerBtn').onclick = () => $('answerDrawer').classList.remove('open');
+    $('prompterForm').onsubmit = async (ev) => {
+      ev.preventDefault();
+      if (!state.currentRunId) return;
+      const query = $('queryInput').value.trim();
+      if (!query) return;
+      const res = await fetch('/api/query', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          run_id: state.currentRunId,
+          query,
+          selected_block_ids: Array.from(state.selectedIds),
+          mode: $('queryMode').value,
+        }),
+      });
+      const data = await res.json();
+      $('answerDrawer').classList.add('open');
+      $('answerText').textContent = data.answer || '';
+      const chips = $('answerChips');
+      chips.innerHTML = '';
+
+      for (const bid of data.matched_block_ids || []) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn';
+        btn.textContent = `Jump to ${bid}`;
+        btn.onclick = () => {
+          const card = document.querySelector(`.block-card[data-block-id="${CSS.escape(bid)}"]`);
+          if (card) {
+            card.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+            card.classList.add('pulse');
+            setTimeout(() => card.classList.remove('pulse'), 1800);
+          }
+        };
+        chips.appendChild(btn);
+      }
+
+      for (const ts of data.timestamps || []) {
+        if (!ts.url) continue;
+        const a = document.createElement('a');
+        a.className = 'ts-link';
+        a.href = ts.url;
+        a.target = '_blank';
+        a.rel = 'noopener';
+        a.textContent = `▶ ${formatTime(ts.seconds)} (${ts.title})`;
+        chips.appendChild(a);
+      }
+
+      if (data.suggested_edit) {
+        const applyBtn = document.createElement('button');
+        applyBtn.type = 'button';
+        applyBtn.className = 'btn btn-primary';
+        applyBtn.textContent = `Apply Edit to ${data.suggested_edit.block_id}`;
+        applyBtn.onclick = async () => {
+          await fetch(`/api/runs/${encodeURIComponent(state.currentRunId)}/blocks/${encodeURIComponent(data.suggested_edit.block_id)}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              title: data.suggested_edit.title,
+              learning_objective: data.suggested_edit.learning_objective,
+            }),
+          });
+          await openRun(state.currentRunId);
+        };
+        chips.appendChild(applyBtn);
+      }
+    };
+
+    loadRuns();
+  </script>
+</body>
+</html>
