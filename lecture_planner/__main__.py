@@ -6,10 +6,10 @@ from pathlib import Path
 from uuid import uuid4, uuid5, UUID
 from dotenv import load_dotenv
 from .models import LectureEvidence, BlockPlan, Audit
-from .input_gate import InputAssessment, InputRejected, preflight_youtube, require_ready
+from .input_gate import InputAssessment, InputRejected, fetch_youtube_duration, preflight_youtube, require_ready
 from .math_quality import check_math
 from .diagrams import export_diagrams
-from .validation import normalize_youtube, validate_evidence, validate_plan, validate_audit, content_hash
+from .validation import normalize_youtube, validate_evidence, validate_plan, validate_audit, normalize_audit, content_hash
 from .prompts import EXTRACT, PLAN, AUDIT
 from .planning import validate_or_repair_plan
 
@@ -52,13 +52,24 @@ def main():
     try:
         url_input = args.url or ('https://www.youtube.com/watch?v=DEMO0000000' if args.demo else '')
         video_id, url = normalize_youtube(url_input)
+        if args.resume:
+            manifest = json.loads((args.resume / 'manifest.json').read_text())
+            if manifest.get('config', {}).get('pipeline_version') == 'segmented-1':
+                from .segmented import run_segmented
+                return run_segmented(url, manifest['config']['duration_seconds'], model=args.model,
+                                     language=args.language, output=args.output, resume=args.resume)
+        elif not args.demo:
+            actual_duration = fetch_youtube_duration(url)
+            if actual_duration and actual_duration > 360:
+                print(f'Lecture duration {int(actual_duration)}s > 360s; routing to segmented pipeline', flush=True)
+                from .segmented import run_segmented
+                return run_segmented(url, actual_duration, model=args.model, language=args.language, output=args.output)
         config = {'schema_version': '1.0', 'pipeline_version': '1.0', 'video_id': video_id,
                   'url': url, 'model': args.model, 'language': args.language, 'demo': args.demo}
         if not args.demo:
             from .provider import Gemini
             client = Gemini(args.model)
         if args.resume:
-            manifest = json.loads((args.resume / 'manifest.json').read_text())
             if manifest['config'] != config:
                 raise ValueError('Resume configuration differs; supply the original URL, model, language and demo setting')
             run = args.resume
@@ -119,8 +130,11 @@ def main():
             save(run / 'plan.json', plan.model_dump(mode='json'))
             manifest['completed_calls'].append({'stage':'plan_validation_repair', 'usage':client.usage[usage_start:]})
             save(run / 'manifest.json', manifest)
+        def check_audit(a):
+            normalize_audit(a, plan, evidence.duration_seconds)
+            validate_audit(evidence, plan, a)
         audit = stage('audit', Audit, AUDIT + '\nEVIDENCE:\n' + evidence.model_dump_json() + '\nPLAN:\n' + plan.model_dump_json(),
-                      check=lambda a: validate_audit(evidence, plan, a), video=True)
+                      check=check_audit, video=True)
         audit.issues.extend(check_math(evidence, plan, run))
         needs_review = (bool(audit.issues)
                         or bool(evidence.unexamined_or_unclear) or bool(plan.uncertainties)

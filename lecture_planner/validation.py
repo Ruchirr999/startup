@@ -71,6 +71,25 @@ def validate_audit(lecture, plan, audit):
             fit_span(issue.span, lecture.duration_seconds, 'audit issue')
 
 
+def uncovered_topics(lecture):
+    covered = {e.topic_id for e in lecture.evidence}
+    return [t for t in lecture.topics if t.id not in covered]
+
+
+def normalize_audit(audit, plan, duration):
+    blocks = {b.id for b in plan.blocks}
+    elements = {el.id: b.id for b in plan.blocks for el in b.elements}
+    for issue in audit.issues:
+        unknown = [x for x in issue.block_ids if x not in blocks and x not in elements]
+        issue.block_ids = list(dict.fromkeys(x if x in blocks else elements[x] for x in issue.block_ids if x in blocks or x in elements))
+        if unknown:
+            issue.description += ' [Unresolved model references: ' + ', '.join(unknown) + ']'
+        if issue.span and issue.span.end_seconds > duration:
+            issue.span = None
+            issue.description += ' [Source timing unverified]'
+    return audit
+
+
 def validate_plan(lecture, plan):
     validate_evidence(lecture)
     evidence = {e.id for e in lecture.evidence}

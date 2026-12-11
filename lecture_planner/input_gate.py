@@ -1,4 +1,5 @@
 import json
+import re
 from typing import Literal
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
@@ -55,3 +56,16 @@ def preflight_youtube(url, timeout=10):
         raise RuntimeError(f'YouTube preflight failed with HTTP {exc.code}.') from None
     except (URLError, TimeoutError, json.JSONDecodeError):
         raise RuntimeError('YouTube preflight failed (network or metadata error).') from None
+
+
+def fetch_youtube_duration(url, timeout=10):
+    req = Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+    try:
+        with urlopen(req, timeout=timeout) as resp:
+            html = resp.read().decode('utf-8', 'ignore')
+        matches = re.findall(r'"lengthSeconds":"(\d+)"', html)
+        if matches:
+            return float(max(int(m) for m in matches))
+    except (HTTPError, URLError, TimeoutError, ValueError):
+        pass
+    return None

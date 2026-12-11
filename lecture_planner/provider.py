@@ -44,7 +44,9 @@ class Gemini:
             except Exception as exc:
                 # Provider messages can contain request data; never dump credentials or payloads.
                 code = getattr(exc, 'code', None)
-                is_transient = (code in TRANSIENT_STATUS_CODES) or isinstance(exc, TimeoutError)
+                detail = str(getattr(exc, 'message', ''))
+                is_daily_quota = code == 429 and any(x in detail.lower() for x in ('perday', 'per_day', 'per day'))
+                is_transient = ((code in TRANSIENT_STATUS_CODES) or isinstance(exc, TimeoutError)) and not is_daily_quota
                 if is_transient and attempt < max_attempts:
                     delay = 2 ** attempt
                     print(f'Transient Gemini error ({code or type(exc).__name__}); retrying in {delay}s ({attempt}/{max_attempts})', flush=True)
@@ -52,7 +54,7 @@ class Gemini:
                     continue
                 error = RuntimeError(f'Gemini request failed ({code or type(exc).__name__}).')
                 error.code = code
-                error.detail = str(getattr(exc, 'message', '')).replace(os.getenv('GEMINI_API_KEY', 'never-a-real-key'), '[REDACTED]')
+                error.detail = detail.replace(os.getenv('GEMINI_API_KEY', 'never-a-real-key'), '[REDACTED]')
                 raise error from None
         self.usage.append(response.usage_metadata.model_dump(mode='json') if response.usage_metadata else {})
         if raw_path and response.text:
