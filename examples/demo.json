@@ -1,0 +1,133 @@
+{
+  "evidence": {
+    "title": "Synthetic demo: Ohm\u2019s law (not a processed video)",
+    "language": "English",
+    "duration_seconds": 60,
+    "topics": [
+      {
+        "id": "t1",
+        "title": "Ohm\u2019s law",
+        "span": {
+          "start_seconds": 0,
+          "end_seconds": 60
+        }
+      }
+    ],
+    "evidence": [
+      {
+        "id": "e1",
+        "topic_id": "t1",
+        "kind": "equation",
+        "statement": "Voltage equals current times resistance for an ohmic resistor under fixed physical conditions.",
+        "modality": "both",
+        "spans": [
+          {
+            "start_seconds": 0,
+            "end_seconds": 60
+          }
+        ],
+        "concepts": [
+          "voltage",
+          "current",
+          "resistance"
+        ],
+        "latex": "V = IR",
+        "symbols": [
+          "V: voltage (V)",
+          "I: current (A)",
+          "R: resistance (ohm)"
+        ],
+        "uncertainty": null
+      }
+    ],
+    "unexamined_or_unclear": []
+  },
+  "plan": {
+    "blocks": [
+      {
+        "id": "b1",
+        "order": 1,
+        "title": "Ohm\u2019s law and its quantities",
+        "learning_objective": "Relate voltage, current and resistance under stated assumptions.",
+        "topic_ids": [
+          "t1"
+        ],
+        "evidence_ids": [
+          "e1"
+        ],
+        "prerequisite_block_ids": [],
+        "elements": [
+          {
+            "id": "c1",
+            "kind": "equation",
+            "objective": "State the law and units",
+            "key_points": [
+              "V = IR",
+              "Define V, I and R with SI units",
+              "State the fixed-condition assumption"
+            ],
+            "evidence_ids": [
+              "e1"
+            ],
+            "diagram_id": null
+          },
+          {
+            "id": "c2",
+            "kind": "diagram",
+            "objective": "Connect symbols to a resistor schematic",
+            "key_points": [
+              "Label the resistor and current"
+            ],
+            "evidence_ids": [
+              "e1"
+            ],
+            "diagram_id": "d1"
+          }
+        ]
+      }
+    ],
+    "diagrams": [
+      {
+        "id": "d1",
+        "kind": "schematic",
+        "purpose": "Label current through a resistor and the voltage across it",
+        "origin": "supplementary",
+        "evidence_ids": [
+          "e1"
+        ],
+        "elements": [
+          {
+            "id": "r",
+            "kind": "node",
+            "label": "R",
+            "description": "Resistor"
+          },
+          {
+            "id": "i",
+            "kind": "label",
+            "label": "I",
+            "description": "Current through resistor"
+          }
+        ],
+        "connections": [
+          {
+            "source_element_id": "i",
+            "target_element_id": "r",
+            "label": "flows through",
+            "directed": true
+          }
+        ],
+        "constraints": [
+          "No invented numerical values"
+        ],
+        "unresolved_details": []
+      }
+    ],
+    "excluded_evidence": [],
+    "uncertainties": []
+  },
+  "audit": {
+    "issues": [],
+    "coverage_assessment": "Synthetic fixture only. No YouTube video or Gemini API was accessed."
+  }
+}

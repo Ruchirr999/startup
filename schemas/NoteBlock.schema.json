@@ -1,0 +1,142 @@
+{
+  "$defs": {
+    "ContentElement": {
+      "additionalProperties": false,
+      "properties": {
+        "latex": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Latex"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "explanation",
+            "equation",
+            "derivation",
+            "example",
+            "diagram",
+            "comparison",
+            "caveat"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "objective": {
+          "title": "Objective",
+          "type": "string"
+        },
+        "key_points": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Key Points",
+          "type": "array"
+        },
+        "evidence_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Evidence Ids",
+          "type": "array"
+        },
+        "diagram_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Diagram Id"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "objective",
+        "key_points",
+        "evidence_ids",
+        "diagram_id"
+      ],
+      "title": "ContentElement",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "order": {
+      "minimum": 1,
+      "title": "Order",
+      "type": "integer"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "learning_objective": {
+      "title": "Learning Objective",
+      "type": "string"
+    },
+    "topic_ids": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Topic Ids",
+      "type": "array"
+    },
+    "evidence_ids": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Evidence Ids",
+      "type": "array"
+    },
+    "prerequisite_block_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Prerequisite Block Ids",
+      "type": "array"
+    },
+    "elements": {
+      "items": {
+        "$ref": "#/$defs/ContentElement"
+      },
+      "minItems": 1,
+      "title": "Elements",
+      "type": "array"
+    }
+  },
+  "required": [
+    "id",
+    "order",
+    "title",
+    "learning_objective",
+    "topic_ids",
+    "evidence_ids",
+    "prerequisite_block_ids",
+    "elements"
+  ],
+  "title": "NoteBlock",
+  "type": "object"
+}

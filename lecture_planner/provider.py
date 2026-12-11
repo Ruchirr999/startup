@@ -1,0 +1,92 @@
+import os
+import json
+from pathlib import Path
+from .repair import clean_timestamps
+from google import genai
+from google.genai import types
+from .prompts import SYSTEM
+
+class Gemini:
+    def __init__(self, model):
+        key = os.getenv('GEMINI_API_KEY')
+        if not key:
+            raise ValueError('Set GEMINI_API_KEY in .env using a free-tier Google AI Studio project. Do not paste it into chat.')
+        self.model = model
+        self.client = genai.Client(api_key=key, http_options=types.HttpOptions(timeout=180_000, retry_options=types.HttpRetryOptions(attempts=1)))
+        self.usage = []
+
+    def generate(self, prompt, schema, video_url=None, raw_path=None, repair_allowed=True, completion_retry=True, video_range=None):
+        parts = [types.Part(text=prompt)]
+        if video_url:
+            parts.insert(0, types.Part(file_data=types.FileData(file_uri=video_url),
+                video_metadata=types.VideoMetadata(start_offset=f'{video_range[0]}s', end_offset=f'{video_range[1]}s') if video_range else None))
+        try:
+            response = self.client.models.generate_content(
+                model=self.model, contents=types.Content(role='user', parts=parts),
+                config=types.GenerateContentConfig(
+                    system_instruction=SYSTEM,
+                    thinking_config=(types.ThinkingConfig(thinking_level="LOW") if self.model.startswith("gemini-3") else None),
+                    response_mime_type='application/json', response_json_schema=schema.model_json_schema(),
+                    max_output_tokens=32768,
+                ),
+            )
+        except Exception as exc:
+            # Provider messages can contain request data; never dump credentials or payloads.
+            code = getattr(exc, 'code', None)
+            error = RuntimeError(f'Gemini request failed ({code or type(exc).__name__}).')
+            error.code = code
+            error.detail = str(getattr(exc, 'message', '')).replace(os.getenv('GEMINI_API_KEY', 'never-a-real-key'), '[REDACTED]')
+            raise error from None
+        self.usage.append(response.usage_metadata.model_dump(mode='json') if response.usage_metadata else {})
+        if raw_path and response.text:
+            Path(raw_path).write_text(response.text)
+        finish = response.candidates[0].finish_reason if response.candidates else None
+        if raw_path:
+            Path(str(raw_path) + '.metadata.json').write_text(json.dumps({
+                'finish_reason': str(finish), 'usage': self.usage[-1],
+                'model': self.model, 'max_output_tokens': 32768,
+            }, indent=2))
+        retry_reason = None
+        if finish == types.FinishReason.MAX_TOKENS:
+            retry_reason = 'output token limit reached'
+        elif finish != types.FinishReason.STOP:
+            raise RuntimeError(f'Gemini did not finish normally: {finish}. Response was not accepted.')
+        elif not response.text:
+            retry_reason = 'empty response'
+        else:
+            try:
+                payload = json.loads(response.text)
+            except json.JSONDecodeError:
+                retry_reason = 'incomplete or malformed JSON'
+        if retry_reason:
+            if not completion_retry:
+                raise RuntimeError(f'Gemini did not finish after bounded retry: {retry_reason}')
+            print(f'Retrying incomplete {schema.__name__}: {retry_reason} (one attempt)', flush=True)
+            return self.generate(
+                prompt + '\nYour previous response did not complete. Regenerate a COMPLETE compact JSON object. '
+                'Use concise key points and avoid repeated explanations. Preserve all source evidence coverage; '
+                'do not omit substantive material to shorten output. No Markdown or surrounding prose.',
+                schema, video_url,
+                str(raw_path) + '.retry.json' if raw_path else None,
+                repair_allowed, False, video_range)
+        cleaned, warnings = clean_timestamps(payload)
+        if warnings and repair_allowed:
+            print('Repairing invalid timestamps (one attempt)', flush=True)
+            try:
+                return self.generate(
+                    'Recheck the source video and correct ONLY invalid timestamps in this JSON. '
+                    'Times must be seconds from start, with end > start and within duration. '
+                    'Preserve all content and IDs. If timing cannot be verified, use null for span '
+                    'or [] for spans and retain an uncertainty explanation. JSON:\n' + response.text,
+                    schema, video_url,
+                    str(raw_path) + '.repair.json' if raw_path else None, False, video_range=video_range)
+            except Exception as exc:
+                if raw_path:
+                    Path(str(raw_path) + '.repair-error.txt').write_text(type(exc).__name__)
+                print('Timestamp repair unavailable; preserving content with timing warnings', flush=True)
+        if warnings and raw_path:
+            Path(str(raw_path) + '.warnings.json').write_text(json.dumps(warnings, indent=2))
+        return schema.model_validate(cleaned)
+
+    def close(self):
+        self.client.close()
