@@ -79,3 +79,19 @@ Drag a sidebar lecture onto a chapter, or drop on a notebook for its General cha
 Draw captures pen, mouse or touch pointer input on a transparent SVG overlay. Choose pen, marker, color, width or stroke eraser. Exit drawing to pan, select or move objects. Ink is anchored to the whiteboard, not attached to cards. Board saves include ink and recent undo snapshots and can grow large on heavily annotated lectures. Ask notebook searches visible cards across the current sidebar notebook and links back to the originating lecture. The local fallback is keyword-based.
 
 The server remains loopback-only. iPad access requires a trusted HTTPS deployment or private authenticated tunnel with appropriate origin handling. Do not expose the development server directly to the public network. Physical stylus behavior has not been verified.
+
+## Multi-source drafts
+
+Select **Import sources & review chapters**. Add one link per line, paste notes with blank lines between topics, or select several files. A YouTube watch link imports the individual video. Use a playlist page to expand a playlist. If duration detection fails, append a space and the verified length in whole seconds to the video link.
+
+- UTF-8 TXT and Markdown, DOCX paragraphs and PPTX slide text are extracted locally. Office diagrams, embedded objects, notes and handwriting need a PDF or image export.
+- Public, direct HTTPS articles must resolve to public IPv4 addresses and return text or HTML within 2 MB. Redirects, login pages and JavaScript-dependent pages may require pasted text.
+- Gemini reads YouTube clips, PDFs, JPEG, PNG, WebP, MP3, WAV, MP4, WebM and MOV. Actual codec support depends on the model. Review OCR, page labels and timestamps against originals. Uploaded media is sent inline as one file. Long local recordings need splitting.
+- Set GEMINI_API_KEY for media, AI grouping or generation. Playlist expansion also needs YOUTUBE_DATA_API_KEY. Provider charges may apply. A seven-hour video uses 70 extraction clips before retries, grouping, planning, audits or diagrams.
+- Limits per draft are 50 sources, 12 MB of combined file and pasted input, 120 six-minute YouTube clips, 500 topics, 1.5 million extracted characters and 60 chapters. Empty clips halt extraction so missing sections are visible.
+
+One chapter per source is the default. AI grouping produces an editable draft. Move topics with drag or the dropdown, rename chapters, merge adjacent chapters, split at a topic or place the cursor inside the text and split it. Text splits save immediately and start a fresh undo history. Reset restores per-source grouping. Check the included and excluded counts. AI previews must preserve exclusions and locked chapter contents. Source order warnings are heuristic. Review prerequisites yourself.
+
+Save the draft before leaving. Approving generation creates a separate board for each chapter. Matching an existing chapter name adds a board there. Repeating an unchanged request for the same draft reuses completed boards. Edited outlines can produce additional boards. Partial results remain available. Reopen the draft and retry to resume. A reference-only draft is available in notebook Ask through an existing board and follows that board if moved. Removing that board from view also hides its references.
+
+Drafts, reference attachments and extraction caches stay on the local server under the account's runs directory in .imports. Successful extraction responses are reused for up to 24 hours. Subsequent jobs remove older cached extracts and job reports. Saved drafts persist. Cloud sync, when configured, covers generated board snapshots. Run a single local server per runs directory. Active imports can be followed from the draft list after reloading. Interrupted jobs need a retry after server restart.

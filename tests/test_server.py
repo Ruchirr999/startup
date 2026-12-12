@@ -462,3 +462,19 @@ def test_notebook_search_scope(server_ctx):
     _dispatch(handler,'PATCH','/api/runs/other/metadata',{'notebook_id':'Other','chapter_id':'Test'})
     _,_,data=_dispatch(handler,'POST','/api/query',dict(run_id='legacy-run-1',query='power rule',scope='notebook'))
     assert {x['refs'][0]['origin'][0] for x in data['sections']}=={'same','legacy-run-1'}
+
+
+def test_import_endpoint(server_ctx):
+    handler,root=server_ctx
+    assert _dispatch(handler,'GET','/imports.js')[0]==200
+    def post(**payload):
+        return _dispatch(handler,'POST','/api/import',payload)[2]
+    job=post(action='import',items=[dict(kind='text',text='Physics')])
+    for _ in range(100):
+        reply=post(action='poll',**job)
+        if reply['status']!='running':
+            break
+        time.sleep(.01)
+    assert reply['status']=='done',reply
+    assert post(action='list')['drafts'][0]['id']==reply['result']['draft']
+    assert 'error' in post(action='poll',job='../invalid')

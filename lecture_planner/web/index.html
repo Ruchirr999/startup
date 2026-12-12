@@ -538,6 +538,7 @@
       <button class="btn btn-primary" id="toggleNewRun">+ New</button>
     </div>
 
+    <button class="btn" id="importsOpen">＋ Import sources &amp; review chapters</button>
     <form class="new-run-form" id="newRunForm">
       <input type="url" id="runUrl" placeholder="YouTube URL (e.g. https://www.youtube.com/watch?v=...)" />
       <div class="row-inline">
@@ -1120,6 +1121,13 @@
           </div>
           <div class="block-body">
             <p class="objective">${escapeHtml(b.learning_objective)}</p>
+            ${(b.evidence_ids||[]).map(id=>{
+              const c=data.source?.citations?.[id];
+              if(!c)return '';
+              const label=escapeHtml(c.label+' · '+c.location);
+              const url=c.start==null?c.url:c.url+'&t='+c.start;
+              return url?.startsWith('https://')?'<a target="_blank" rel="noopener noreferrer" href="'+escapeHtml(url)+'">'+label+'</a><br>':'<small>'+label+'</small><br>';
+            }).join('')}
             ${elementsHtml}
           </div>
           <div class="edit-inline">
@@ -1464,6 +1472,10 @@
         output.append(ul);
         for(const ref of part.refs){
           const btn=document.createElement('button');btn.className='btn';
+          if(ref.id.startsWith('ref:')){
+            btn.textContent='Reference · '+ref.title;
+            btn.disabled=true; output.append(btn); continue;
+          }
           btn.textContent='Block #'+ref.number+' · '+ref.title;
           btn.onclick=async()=>{
             if(ref.origin)await openRun(ref.origin[0]);
@@ -1570,5 +1582,6 @@
     }
     boot().catch(err=>{$('sidebarTree').textContent=err.message});
   </script>
+  <script src="/imports.js"></script>
 </body>
 </html>
