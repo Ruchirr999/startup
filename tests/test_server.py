@@ -302,3 +302,78 @@ def test_local_katex_and_resume_demo(tmp_path):
     resumed=wait(resuming)
     assert resumed['status']=='completed' and resumed['run_id']==job['run_id']
     assert [p.name for p in runs.iterdir()]==[job['run_id']]
+
+
+def test_preview_remove_apply_undo(server_ctx,monkeypatch):
+    from lecture_planner import provider
+    from lecture_planner.assistant import Changes
+    _,runs=server_ctx
+    run=runs/'legacy-run-1'
+    file=run/'result.json'
+    data=json.loads(file.read_text())
+    elements=data['plan']['blocks'][0]['elements']
+    elements.append(dict(elements[0],id='duplicate'))
+    file.write_text(json.dumps(data))
+    class Model:
+        def __init__(self,*args): pass
+        def generate(self,prompt,schema):
+            assert 'duplicate' in prompt
+            return Changes(changes=[dict(action='remove',target='duplicate',element=None)])
+        def close(self): pass
+    monkeypatch.setattr(provider,'Gemini',Model)
+    monkeypatch.setenv('GEMINI_API_KEY','mock')
+    handler=make_handler(runs,JobManager(runs))
+    path='/api/runs/'+run.name
+    rec=_dispatch(handler,'GET',path)[2]['block_records'][0]
+    base=dict(run_id=run.name,block_id=rec['block_id'],expected_revision=1)
+    status,_,reply=_dispatch(handler,'POST','/api/edit',dict(base,action='preview',prompt='Remove duplicate'))
+    assert status==200 and len(reply['block']['elements'])==1
+    assert not (run/'notebook.json').exists()
+    apply=dict(base,action='apply',token=reply['token'])
+    assert _dispatch(handler,'POST','/api/edit',apply)[0]==200
+    assert _dispatch(handler,'POST','/api/edit',apply)[0]==409
+    assert _dispatch(handler,'POST','/api/edit',dict(base,action='undo',expected_revision=2))[0]==200
+    saved=_dispatch(handler,'GET',path)[2]
+    assert len(saved['plan']['blocks'][0]['elements'])==2
+    assert saved['block_records'][0]['revision']==3
+
+
+def test_accounts_are_isolated(tmp_path,monkeypatch):
+    from lecture_planner import accounts
+    from uuid import uuid4
+    import shutil
+    monkeypatch.setenv('SUPABASE_URL','https://example.invalid')
+    monkeypatch.setenv('SUPABASE_PUBLISHABLE_KEY','sb_publishable_test')
+    a,b=str(uuid4()),str(uuid4())
+    user=[a]
+    def request(self,method,path,**kw):
+        if path=='/auth/v1/user': return {'id':user[0]}
+        return []
+    monkeypatch.setattr(accounts.Account,'request',request)
+    runs=tmp_path/'runs'
+    handler=make_handler(runs,JobManager(runs))
+    assert _dispatch(handler,'GET','/api/runs')[0]==401
+    monkeypatch.setattr(accounts.Account,'__init__',lambda self,c,h:setattr(self,'id',user[0]))
+    run=tmp_path/'account-runs'/a/'private'
+    run.mkdir(parents=True)
+    shutil.copy(Path(__file__).parents[1]/'examples/demo.json',run/'result.json')
+    assert _dispatch(handler,'GET','/api/runs/private')[0]==200
+    user[0]=b
+    assert _dispatch(handler,'GET','/api/runs/private')[0]==404
+    assert _dispatch(handler,'GET','/api/runs')[2]['runs']==[]
+
+
+def test_ask_resolves_real_number(server_ctx,monkeypatch):
+    from lecture_planner import provider
+    _,runs=server_ctx
+    class Model:
+        def __init__(self,*args): pass
+        def generate(self,prompt,schema):
+            return schema(sections=[dict(heading='Power rule',points=['Example'],block_ids=['b1','fake'],supplementary=False)])
+        def close(self): pass
+    monkeypatch.setattr(provider,'Gemini',Model)
+    monkeypatch.setenv('GEMINI_API_KEY','test')
+    handler=make_handler(runs,JobManager(runs))
+    reply=_dispatch(handler,'POST','/api/query',dict(run_id='legacy-run-1',query='what is this?'))[2]
+    refs=reply['sections'][0]['refs']
+    assert len(refs)==1 and refs[0]['number']==1 and refs[0]['seconds']==45
