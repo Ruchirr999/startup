@@ -953,16 +953,30 @@
       state.selectedIds.clear();
       updateSelectionUI();
     };
-    $('zoomInBtn').onclick = () => {
-      state.zoom = Math.min(1.5, +(state.zoom + 0.1).toFixed(2));
-      $('canvasStage').style.transform = `scale(${state.zoom})`;
-      $('zoomLabel').textContent = `${Math.round(state.zoom * 100)}%`;
-    };
-    $('zoomOutBtn').onclick = () => {
-      state.zoom = Math.max(0.5, +(state.zoom - 0.1).toFixed(2));
-      $('canvasStage').style.transform = `scale(${state.zoom})`;
-      $('zoomLabel').textContent = `${Math.round(state.zoom * 100)}%`;
-    };
+    function zoomAt(value,x,y){
+      const rect=canvasWrap.getBoundingClientRect();
+      const px=(x??rect.left+rect.width/2)-rect.left;
+      const py=(y??rect.top+rect.height/2)-rect.top;
+      const next=Math.max(.25,Math.min(3,value)), ratio=next/state.zoom;
+      const left=(canvasWrap.scrollLeft+px)*ratio-px, top=(canvasWrap.scrollTop+py)*ratio-py;
+      state.zoom=next;
+      $('canvasStage').style.transform='scale('+next+')';
+      canvasWrap.scrollTo(left,top);
+      $('zoomLabel').textContent=Math.round(next*100)+'%';
+    }
+    $('zoomInBtn').onclick=()=>zoomAt(state.zoom*1.12);
+    $('zoomOutBtn').onclick=()=>zoomAt(state.zoom/1.12);
+    let gestureStart=null;
+    canvasWrap.addEventListener('wheel',e=>{
+      if(!e.ctrlKey) return; // Native two-finger scrolling pans both axes.
+      e.preventDefault();
+      if(gestureStart===null) zoomAt(state.zoom*Math.exp(-e.deltaY*.012),e.clientX,e.clientY);
+    },{passive:false});
+    canvasWrap.addEventListener('gesturestart',e=>{e.preventDefault();gestureStart=state.zoom},{passive:false});
+    canvasWrap.addEventListener('gesturechange',e=>{
+      e.preventDefault();if(gestureStart!==null) zoomAt(gestureStart*e.scale,e.clientX,e.clientY);
+    },{passive:false});
+    canvasWrap.addEventListener('gestureend',e=>{e.preventDefault();gestureStart=null},{passive:false});
 
     $('autoArrangeBtn').onclick = async () => {
       if (!state.currentData) return;
