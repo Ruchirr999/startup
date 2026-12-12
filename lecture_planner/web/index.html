@@ -447,7 +447,12 @@
       border-radius: 8px;
       font-size: 13px;
     }
-  </style>
+   .corner { position:absolute;width:14px;height:14px;background:white;border:2px solid var(--accent);border-radius:50%;opacity:0;touch-action:none;z-index:5 }
+    .block-card:hover .corner,.selected .corner {opacity:1}
+    .block-body .diagram-box img {width:100%;height:auto;max-height:none;object-fit:contain}
+    .block-card:has(.edit-inline.open) {z-index:10}
+    .block-body > * {flex-shrink:0}
+    </style>
 </head>
 <body>
   <aside class="sidebar">
@@ -836,8 +841,48 @@
           window.addEventListener('mouseup', onUp);
         });
 
+        const fit = () => {
+          card.style.width=bounds.width+'px';
+          card.style.left=bounds.x+'px';
+          card.style.top=bounds.y+'px';
+          const body=card.querySelector('.block-body');
+          body.style.maxHeight='none';
+          body.style.height=Math.max(80,bounds.height-card.querySelector('.block-header').offsetHeight-3)+'px';
+        };
+        for(const side of ['nw','ne','sw','se']){
+          const handle=document.createElement('span');
+          handle.className='corner';
+          const left=side.includes('w'), top=side.includes('n');
+          handle.style[left?'left':'right']='-6px';
+          handle.style[top?'top':'bottom']='-6px';
+          handle.style.cursor=side+'-resize';
+          card.appendChild(handle);
+          handle.onpointerdown=e=>{
+            e.preventDefault(); e.stopPropagation();
+            const orig={...bounds};
+            handle.setPointerCapture(e.pointerId);
+            handle.onpointermove=m=>{
+              const dx=(m.clientX-e.clientX)/state.zoom, dy=(m.clientY-e.clientY)/state.zoom;
+              bounds.width=Math.min(left?orig.x+orig.width:10000,Math.max(360,orig.width+(left?-dx:dx)));
+              bounds.height=Math.min(top?orig.y+orig.height:100000,Math.max(180,orig.height+(top?-dy:dy)));
+              bounds.x=orig.x+(left?orig.width-bounds.width:0);
+              bounds.y=orig.y+(top?orig.height-bounds.height:0);
+              fit();
+            };
+            handle.onpointercancel=()=>{handle.onpointermove=null;Object.assign(bounds,orig);fit()};
+            handle.onpointerup=async ()=>{
+              handle.onpointermove=null;
+              resizeCanvas();
+              try {
+                const res=await fetch('/api/runs/'+encodeURIComponent(runIdAtRender)+'/blocks/'+encodeURIComponent(b.id),
+                  {method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({canvas_bounds:bounds})});
+                if(!res.ok) throw Error();
+              } catch {Object.assign(bounds,orig);fit();alert('Resize could not be saved.');}
+            };
+          };
+        }
         stage.appendChild(card);
-        renderMathIn(card);
+        renderMathIn(card); fit();
       });
       resizeCanvas();
     }
