@@ -24,10 +24,12 @@ class Gemini:
         self.usage = []
         self.request_count = 0
 
-    def generate(self, prompt, schema, video_url=None, raw_path=None, repair_allowed=True, completion_retry=True, video_range=None, budget=None):
+    def generate(self, prompt, schema, video_url=None, raw_path=None, repair_allowed=True, completion_retry=True, video_range=None, budget=None, attachment=None):
         # One request budget shared across retries and recursive repairs.
         budget = [6] if budget is None else budget
         parts = [types.Part(text=prompt)]
+        if attachment:
+            parts.insert(0,types.Part.from_bytes(mime_type=attachment[0],data=attachment[1]))
         if video_url:
             parts.insert(0, types.Part(file_data=types.FileData(file_uri=video_url),
                 video_metadata=types.VideoMetadata(start_offset=f'{video_range[0]}s', end_offset=f'{video_range[1]}s') if video_range else None))
@@ -95,14 +97,14 @@ class Gemini:
                 'do not omit substantive material to shorten output. No Markdown or surrounding prose.',
                 schema, video_url,
                 str(raw_path) + '.retry.json' if raw_path else None,
-                repair_allowed, False, video_range, budget)
+                repair_allowed, False, video_range, budget, attachment)
         # Timestamp sanitation operates on JSON objects, not scalars/arrays.
         if not isinstance(payload, dict):
             if not completion_retry or budget[0] <= 0:
                 raise ValueError("Expected a structured JSON object")
             return self.generate(prompt+"\nReturn a complete JSON object.", schema, video_url,
                                  str(raw_path)+".schema-retry.json" if raw_path else None,
-                                 repair_allowed, False, video_range, budget)
+                                 repair_allowed, False, video_range, budget, attachment)
         cleaned, warnings = clean_timestamps(payload)
         if warnings and repair_allowed and schema.__name__ == "LectureEvidence" and budget[0] > 0:
             print('Repairing invalid timestamps (one attempt)', flush=True)
@@ -113,7 +115,7 @@ class Gemini:
                     'Preserve all content and IDs. If timing cannot be verified, use null for span '
                     'or [] for spans and retain an uncertainty explanation. JSON:\n' + response.text,
                     schema, video_url,
-                    str(raw_path) + '.repair.json' if raw_path else None, False, video_range=video_range, budget=budget)
+                    str(raw_path) + '.repair.json' if raw_path else None, False, video_range=video_range, budget=budget, attachment=attachment)
                 # A repair may change timing only. Never replace original teaching content.
                 def without_timing(value):
                     if isinstance(value, dict):
@@ -144,7 +146,7 @@ class Gemini:
             return self.generate(prompt + "\nReturn a complete object satisfying every field and type in the declared schema. "
                                  "Do not omit any substantive source content.", schema, video_url,
                                  str(raw_path)+".schema-retry.json" if raw_path else None,
-                                 repair_allowed, False, video_range, budget)
+                                 repair_allowed, False, video_range, budget, attachment)
 
     def close(self):
         self.client.close()
