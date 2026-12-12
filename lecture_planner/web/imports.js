@@ -3,19 +3,19 @@
   document.body.append(dialog);
   dialog.id='importDialog';
   dialog.innerHTML=`<style>
-    #importDialog{width:min(880px,95vw);max-height:90vh;margin:auto;border:0;border-radius:16px;padding:22px;color:#18223a}
-    #importDialog :is(button,input,textarea,select){font:inherit;border:1px solid #ccd6ea;border-radius:8px;padding:7px;margin:3px;max-width:96%}
-    #importDialog button{cursor:pointer;background:white;color:#264679}
-    #importDialog button:hover{background:#edf3ff}
-    #importDialog button.primary{background:#255eea;color:white}
+    #importDialog{width:min(880px,95vw);max-height:90vh;margin:auto;border:0;border-radius:16px;padding:22px;color:var(--text);background:var(--surface);box-shadow:var(--modal-shadow)}
+    #importDialog :is(button,input,textarea,select){font:inherit;border:1px solid var(--border);border-radius:8px;padding:7px;margin:3px;max-width:96%}
+    #importDialog button{cursor:pointer;background:var(--surface);color:var(--text)}
+    #importDialog button:hover{background:var(--hover)}
+    #importDialog button.primary{background:var(--accent);color:var(--on-accent)}
     #importDialog textarea{width:98%}
-    #importDialog section{border:1px solid #ccd6ea;border-radius:10px;margin:10px 0;padding:10px}
+    #importDialog section{border:1px solid var(--border);border-radius:10px;margin:10px 0;padding:10px}
     #importDialog details{padding:7px;overflow-wrap:anywhere;white-space:pre-wrap}
     #importDialog summary{cursor:grab}
-    #importDialog small{display:block;color:#536682;margin:6px}
-    #impStatus{position:sticky;top:0;background:white;color:#914217;padding:6px;z-index:1}
+    #importDialog small{display:block;color:var(--muted);margin:6px}
+    #impStatus{position:sticky;top:0;background:var(--surface);color:var(--warn);padding:6px;z-index:1}
   </style>
-  <button style="float:right" id="impClose">Close ×</button><h2>Import sources</h2>
+  <button style="float:right" id="impClose" aria-label="Close import">Close ×</button><h2 style="font-size:21px;letter-spacing:-.02em">Import sources</h2>
   <div id="impStatus" role="status"></div>
   <div id="impBody">
   <div id="impSetup">

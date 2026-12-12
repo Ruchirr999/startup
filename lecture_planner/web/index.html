@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Lecture Block Planner — Whiteboard</title>
+  <title>Lecture Whiteboard · Study workspace</title>
   <link rel="stylesheet" href="/assets/katex/katex.min.css" />
   <script defer src="/assets/katex/katex.min.js"></script>
   <script defer src="/assets/katex/contrib/auto-render.min.js"></script>
@@ -509,19 +509,256 @@
     #penTools select{padding:7px;border:1px solid var(--border);border-radius:6px}
     #penTools input[type=range]{width:88px}
     #penTools input[type=color]{width:34px;height:32px;border:none;background:none}
+    /* Desktop workspace design system */
+    :root {
+      color-scheme: light;
+      --bg: #f7f7f5; --surface: #ffffff; --surface-2: #f1f2ef;
+      --sidebar: #f8f9f7; --canvas: #f4f5f1; --dot: #d5d9d2;
+      --border: #e4e7e1; --text: #242825; --muted: #686f69;
+      --accent: #237b65; --accent-soft: #e5f2ec; --on-accent: #fff;
+      --hover: #eaede8; --warn: #906018; --warn-soft: #fff0d7;
+      --ok: #237b65; --ok-soft: #e5f2ec; --danger: #b34848;
+      --shadow: 0 2px 8px #18261b0a, 0 1px 2px #18261b0a;
+      --modal-shadow: 0 16px 64px #18261b24;
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #1d211f; --surface: #282c29; --surface-2: #303631;
+      --sidebar: #222623; --canvas: #202522; --dot: #363e37;
+      --border: #3a423c; --text: #edf0eb; --muted: #a9b2a9;
+      --accent: #7acbb1; --accent-soft: #26483c; --on-accent: #162e24;
+      --hover: #343b35; --warn: #e5bb77; --warn-soft: #4a3a26;
+      --ok: #9bd7be; --ok-soft: #2a4436; --danger: #f39a9a;
+      --shadow: 0 2px 8px #0002, 0 1px 2px #0002;
+      --modal-shadow: 0 16px 64px #0005;
+    }
+    body { font-size: 14px; -webkit-font-smoothing: antialiased; height: 100dvh; }
+    .main,.sidebar { height: 100dvh; }
+    button,input,textarea,select { font: inherit; }
+    button { touch-action: manipulation; }
+    [hidden] { display: none !important; }
+    button:disabled { cursor: default; opacity: .45; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    .btn { font-size: 13px; font-weight: 550; gap: 7px; min-height: 34px;
+      padding: 7px 11px; justify-content: center; border-color: transparent;
+      background: transparent; transition: none; }
+    .btn:hover { background: var(--hover); }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+    .btn-primary:hover { background: var(--accent); filter: brightness(.94); }
+    .btn-active, .btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+    .btn-outline { background: var(--surface); border-color: var(--border); }
+    .btn-icon { width: 34px; min-width: 34px; padding: 7px; }
+    .ui-icon,.tree svg { width: 18px; height: 18px; flex: none; stroke: currentColor; stroke-width: 1.65;
+      fill: none; stroke-linecap: round; stroke-linejoin: round; }
+    .sidebar { width: 292px; min-width: 292px; background: var(--sidebar); padding: 12px 10px 0; }
+    .sidebar-header { border: 0; padding: 8px 8px 18px; gap: 10px; }
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand-mark { width: 32px; height: 32px; display: grid; place-items: center; background: var(--accent-soft);
+      color: var(--accent); border-radius: 10px; flex: none; }
+    .brand-mark svg { width: 21px; height: 21px; }
+    .sidebar-header h1 { font-size: 15px; font-weight: 660; letter-spacing: -.025em; }
+    .brand-sub { font-size: 10px; margin-top: 3px; color: var(--muted); letter-spacing: .025em; }
+    .sidebar-actions { display: grid; gap: 5px; padding: 0 4px; }
+    .sidebar-actions .btn { justify-content: flex-start; height: 40px; border-radius: 9px; }
+    .sidebar-actions .btn-primary { margin-bottom: 1px; }
+    .search-wrap { display: flex; align-items: center; color: var(--muted); gap: 8px;
+      margin: 14px 4px 5px; padding: 7px 10px; background: var(--surface); border-radius: 8px; border: 1px solid var(--border); }
+    .search-wrap .ui-icon { width: 16px; height: 16px; }
+    .library-search { margin: 0; min-width: 0; flex: 1; background: transparent !important;
+      padding: 3px 0; border: 0; font-size: 13px; outline-offset: 0; }
+    .search-wrap:focus-within { border-color: var(--accent); }
+    .tree { padding: 5px 3px 24px; overflow: auto; min-height: 0; }
+    .tree .library-label { padding: 13px 6px 6px; color: var(--muted); font-size: 10px; letter-spacing: .09em; }
+    .tree .library-label button { font-size: 11px; font-weight: 550; }
+    .tree .branch { padding: 0; gap: 1px; }
+    .tree .branch .main-action { padding: 8px 3px; gap: 5px; font-size: 13px; }
+    .tree .branch .main-action>span:first-child svg { width: 12px; height: 12px; color: var(--muted); }
+    .tree .symbol { background: none; color: var(--muted); width: 22px; height: 23px; }
+    .tree .children { border-left-color: var(--border); margin-left: 10px; padding-left: 6px; }
+    .tree .children .branch { color: var(--text); }
+    .tree button { min-width: 0; }
+    .tree button:hover { background: var(--hover); color: var(--text); }
+    .tree .secondary { color: var(--muted); padding: 5px; }
+    .tree .secondary svg { width: 14px; height: 14px; }
+    .tree .leaf { margin: 2px 0; border: none; border-radius: 8px; }
+    .tree .leaf.active { background: var(--accent-soft); color: var(--text); }
+    .tree .leaf .main-action { padding: 9px 6px; }
+    .tree .leaf strong { font-size: 12px; font-weight: 550; line-height: 1.45; }
+    .tree .leaf small,.tree small,.tree .leaf svg { color: var(--muted); }
+    .tree .leaf.active svg { color: var(--accent); }
+    .tree .trash { padding: 10px 7px; font-size: 12px; gap: 9px; }
+    .sidebar-footer { margin-top: auto; padding: 10px 3px 12px; border-top: 1px solid var(--border); display: grid; gap: 6px; }
+    .profile-row { display: flex; align-items: center; gap: 9px; width: 100%; text-align: left; justify-content: flex-start; padding: 8px; }
+    .profile-row .profile-info { flex: 1; min-width: 0; }
+    .profile-name,.profile-detail { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .profile-name { font-weight: 650; font-size: 12px; }
+    .profile-detail { color: var(--muted); font-size: 11px; margin-top: 3px; }
+    .avatar { width: 32px; height: 32px; flex: none; border-radius: 50%; display: grid; place-items: center;
+      background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 700; }
+    #settingsOpen { justify-content: flex-start; padding-left: 10px; width: 100%; color: var(--muted); }
+    .new-run-form { margin: 8px 4px 0; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+    .job-banner { margin: 8px 4px 0; border: 0; border-radius: 9px; color: var(--text); overflow-wrap: anywhere; max-height: 30vh; overflow: auto; }
+    .job-banner .btn { margin-top: 8px; background: var(--surface); }
+    .toolbar { height: 66px; padding: 0 20px; flex-shrink: 0; gap: 15px; overflow: visible; }
+    .toolbar-left { flex: 1; flex-shrink: 1; align-items: center; min-width: 0; gap: 11px; }
+    .title-stack { flex: 1; min-width: 0; }
+    .breadcrumb { font-size: 11px; margin-bottom: 5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .lecture-title { display: block; max-width: none; font-size: 16px; font-weight: 650; letter-spacing: -.015em; }
+    .toolbar-right { flex: none; }
+    .pill { font-weight: 550; font-size: 11px; padding: 5px 9px; }
+    .ts-link { background: var(--accent-soft); color: var(--accent); display: inline-flex; align-items: center; gap: 4px; }
+    #lectureLink { padding: 7px 9px; font-size: 12px; text-decoration: none; }
+    #boardTools { background: var(--surface); padding: 7px 13px; min-height: 49px; gap: 7px; flex-shrink: 0; align-items: center; }
+    .tool-group { display: flex; gap: 3px; align-items: center; border-right: 1px solid var(--border); padding-right: 7px; }
+    .tool-group:nth-child(5) { border: 0; padding-right: 0; }
+    #boardTools .btn { min-height: 33px; font-size: 12px; }
+    #boardTools .btn-icon { width: 33px; min-width: 33px; }
+    #saveState { margin-left: auto; font-size: 11px; white-space: nowrap; }
+    #zoomLabel { min-width: 47px; text-align: center; background: transparent; }
+    #penTools:not([hidden]) { flex-wrap: wrap; }
+    .canvas-wrap { background-color: var(--canvas); background-image: radial-gradient(var(--dot) .8px,transparent .8px); background-size: 20px 20px; }
+    :root[data-grid="plain"] .canvas-wrap { background-image: none; }
+    .empty-state { position: absolute; inset: 0; z-index: 2; text-align: center; flex-direction: column; gap: 12px; pointer-events: auto; padding: 24px; }
+    .empty-state .brand-mark { width: 54px; height: 54px; border-radius: 17px; }
+    .empty-state .brand-mark svg { width: 28px; height: 28px; }
+    .empty-state h2 { margin: 0; font-size: 19px; color: var(--text); letter-spacing: -.02em; }
+    .empty-state p { max-width: 330px; margin: 0 0 6px; line-height: 1.55; }
+    .block-card { border: 1px solid var(--border); border-radius: 13px; box-shadow: var(--shadow); overflow: visible; transition: none; }
+    .block-card.selected { box-shadow: 0 0 0 2px var(--accent),var(--shadow); border-color: var(--accent); }
+    .block-header { background: var(--surface); border-radius: 13px 13px 0 0; padding: 13px 12px 11px; align-items: flex-start; }
+    .block-title-row { align-items: flex-start; gap: 8px; }
+    .block-title { font-weight: 650; font-size: 14px; line-height: 1.4; letter-spacing: -.012em; }
+    .order-badge { color: var(--accent); background: var(--accent-soft); border-radius: 5px; padding: 3px 6px; font-size: 10px; }
+    .block-actions { align-items: center; gap: 3px; }
+    .block-actions .btn-icon { width: 26px; min-width: 26px; min-height: 26px; padding: 4px !important; }
+    .block-actions .ui-icon { width: 15px; height: 15px; }
+    .block-body { padding: 10px 14px 15px; gap: 12px; font-size: 13px; line-height: 1.6; }
+    .card-tools { gap: 2px; margin: -4px 0 0; padding: 0 0 5px; border-bottom: 1px solid var(--border); }
+    .card-tools .btn { font-size: 11px; min-height: 26px; padding: 4px 7px; color: var(--muted); }
+    .card-tools .ui-icon { width: 14px; height: 14px; }
+    .card-tools .danger:hover { color: var(--danger); }
+    .objective { font-size: 12px; line-height: 1.6; }
+    .element-box { border-top-style: solid; padding-top: 11px; }
+    .element-head { align-items: flex-start; gap: 7px; flex-wrap: wrap; }
+    .kind-tag { border-radius: 5px; background: var(--surface-2); font-size: 9px; padding: 3px 6px; }
+    .element-obj { font-size: 13px; }
+    .math-block { background: var(--surface-2); }
+    .diagram-box { background: #fff; color: #222; }
+    .diagram-box .pill { color: #906018; background: #fff0d7; }
+    .corner { background: var(--surface); width: 12px; height: 12px; }
+    .prompter-wrap { background: var(--surface); border-top: 1px solid var(--border); padding: 0 20px 13px; }
+    .answer-drawer { background: var(--surface); border: 0; padding: 15px 0 12px; max-height: min(40vh,360px); width: min(840px,100%); align-self: center; font-size: 13px; }
+    .answer-drawer hr { border: 0; border-top: 1px solid var(--border); margin: 12px 0; }
+    .prompter-bar { width: min(840px,100%); margin: 13px auto 0; padding: 8px 9px; gap: 6px; border: 1px solid var(--border);
+      border-radius: 15px; box-shadow: var(--shadow); background: var(--surface); }
+    .prompter-bar:focus-within { border-color: var(--accent); }
+    .prompter-bar select { background: var(--surface-2); border: 0; padding: 8px 7px; max-width: 155px; }
+    .prompter-bar input { border: 0; background: transparent; min-width: 0; padding: 10px 8px; outline: none; }
+    .prompter-bar button[type="submit"] { width: 37px; height: 37px; padding: 8px; border-radius: 10px; }
+    .composer-hint { color: var(--muted); text-align: center; font-size: 10px; margin: 8px 0 0; }
+    input:not([type=color]):not([type=range]):not([type=checkbox]),select,textarea { background: var(--surface); color: var(--text); border-color: var(--border); }
+    input::placeholder,textarea::placeholder { color: var(--muted); opacity: .85; }
+    input[type=checkbox],input[type=range] { accent-color: var(--accent); }
+    dialog { background: var(--surface); color: var(--text); border: 1px solid var(--border) !important; border-radius: 16px; box-shadow: var(--modal-shadow); max-width: calc(100vw - 32px); }
+    dialog::backdrop,#manage::backdrop,#moveDialog::backdrop { background: #11171466; backdrop-filter: blur(2px); }
+    #manage,#moveDialog,#compose,#login { background: var(--surface); color: var(--text); }
+    dialog:not(#viewer) button:not(.btn-primary):not(.theme-option) { border-color: var(--border); }
+    #manage button { border: 0; }
+    #compose textarea,#compose input,#login input,#moveForm input,dialog input[required]:not([type=checkbox]) { border: 1px solid var(--border); border-radius: 8px; padding: 10px; font: inherit; }
+    dialog form[method=dialog] { display: grid; gap: 12px; }
+    dialog form[method=dialog] label { display: grid; gap: 8px; }
+    dialog form[method=dialog] button { border: 1px solid var(--border); border-radius: 8px; color: var(--text); background: var(--surface-2); padding: 9px; cursor: pointer; }
+    .settings-panel { width: min(640px,94vw); padding: 0; max-height: 90dvh; overflow: auto; }
+    .dialog-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; padding: 22px 24px; border-bottom: 1px solid var(--border); }
+    .dialog-top h2 { margin: 0; font-size: 19px; font-weight: 650; letter-spacing: -.02em; }
+    .dialog-top p,.settings-section p { margin: 6px 0 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
+    .settings-section { padding: 21px 24px; }
+    .settings-section + .settings-section { border-top: 1px solid var(--border); }
+    .settings-section h3 { font-size: 14px; margin: 0; font-weight: 650; }
+    .theme-options { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; margin-top: 16px; }
+    .theme-option { border: 1px solid var(--border); color: var(--text); background: var(--surface); border-radius: 11px;
+      cursor: pointer; padding: 8px; min-width: 0; text-align: center; font-size: 12px; }
+    .theme-option[aria-pressed=true] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+    .theme-option:hover { background: var(--surface-2); }
+    .theme-swatch { display: flex; overflow: hidden; min-height: 68px; border: 1px solid #d6dcd4; border-radius: 6px; margin-bottom: 9px; }
+    .theme-swatch::before { content: ""; width: 28%; background: #f0f2ed; border-right: 1px solid #d0d6ce; }
+    .theme-swatch::after { content: ""; flex: 1; background: #fff; }
+    .theme-swatch.dark { border-color: #454b46; }
+    .theme-swatch.dark::before { background: #222623; border-color: #414944; }
+    .theme-swatch.dark::after { background: #303631; }
+    .theme-swatch.system::before { background: #f0f2ed; }
+    .theme-swatch.system::after { background: linear-gradient(135deg,#fff 50%,#303631 50%); }
+    .settings-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 12px 0 0; }
+    .settings-row label { font-size: 13px; }
+    .settings-row select { padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; }
+    .auth-panel { width: min(420px,94vw); padding: 28px; }
+    .auth-form { display: grid; gap: 12px; }
+    .auth-form .brand-mark { width: 44px; height: 44px; border-radius: 12px; }
+    .auth-form h2 { font-size: 21px; line-height: 1.3; margin: 0; letter-spacing: -.025em; }
+    .auth-form p { margin: 7px 0 4px; font-size: 13px; line-height: 1.5; color: var(--muted); }
+    .auth-form label { display:grid; gap:6px; font-size:12px; font-weight:550; }
+    .auth-form input { width:100%; border:1px solid var(--border); border-radius:8px; padding:11px; }
+    .auth-form button { min-height: 39px; }
+    .auth-divider { display:flex; align-items:center; gap:12px; color:var(--muted); font-size:12px; }
+    .auth-divider::before,.auth-divider::after { content:""; background:var(--border); height:1px; flex:1; }
+    #loginMessage,#resetMessage { color:var(--muted); font-size:12px; overflow-wrap:anywhere; }
+    .account-profile { display: flex; align-items: center; gap: 13px; }
+    .account-profile .avatar { width: 44px; height: 44px; font-size: 16px; }
+    .account-profile h3 { overflow-wrap:anywhere; }
+    .account-detail { overflow-wrap: anywhere; }
+    #accountSignOut { color: var(--danger); }
+    .dialog-footer { display: flex; justify-content: flex-end; padding: 15px 24px; border-top: 1px solid var(--border); }
+    @media(max-width: 920px) { .sidebar { width: 254px; min-width: 254px; } .toolbar { padding: 0 12px; } .toolbar-right { gap: 4px; } #boardTools { padding: 6px; } }
+    @media(max-width: 680px) { .sidebar { position: absolute; top: 0; bottom: 0; z-index: 80; box-shadow: var(--modal-shadow); width: min(292px,90vw); }
+      .toolbar { height: 60px; } .toolbar-right #lectureLink { font-size: 0; } .toolbar-right #lectureLink svg { width: 16px; height: 16px; }
+      .prompter-wrap { padding: 0 8px 8px; } .prompter-bar select { max-width: 104px; } .composer-hint { display: none; }
+      .dialog-top,.settings-section { padding: 17px; } .theme-swatch { min-height: 50px; }
+    }
+    @media(prefers-reduced-motion:reduce) { *,*::before,*::after { transition: none !important; scroll-behavior: auto !important; } }
     </style>
 </head>
 <body>
-  <dialog id="login" style="border:1px solid #ddd;border-radius:16px;width:360px;padding:26px">
-    <form id="authForm" style="display:grid;gap:14px">
-      <strong>Lecture Whiteboard</strong>
-      <input required type="email" autocomplete="email" id="email" placeholder="Email">
-      <input required type="password" minlength="8" id="password" placeholder="Password">
+  <dialog id="settingsDialog" class="settings-panel" aria-labelledby="settingsTitle">
+    <div class="dialog-top"><div><h2 id="settingsTitle">Settings</h2><p>Make your study workspace feel like yours.</p></div><button class="btn btn-icon" id="settingsClose" aria-label="Close settings" title="Close settings" data-icon="close"></button></div>
+    <section class="settings-section">
+      <h3>Appearance</h3><p>Choose a color theme for the whole application.</p>
+      <div class="theme-options" role="group" aria-label="Color theme">
+        <button class="theme-option" data-theme-choice="light" aria-pressed="false"><span class="theme-swatch"></span>Light</button>
+        <button class="theme-option" data-theme-choice="dark" aria-pressed="false"><span class="theme-swatch dark"></span>Dark</button>
+        <button class="theme-option" data-theme-choice="system" aria-pressed="false"><span class="theme-swatch system"></span>System</button>
+      </div>
+    </section>
+    <section class="settings-section"><h3>Whiteboard</h3><p>Choose the background for your notes and diagrams.</p>
+      <div class="settings-row"><label for="gridChoice">Canvas background</label><select id="gridChoice"><option value="dots">Dotted grid</option><option value="plain">Plain</option></select></div>
+    </section>
+    <div class="dialog-footer"><button class="btn btn-primary" id="settingsDone">Done</button></div>
+  </dialog>
+  <dialog id="accountDialog" class="settings-panel" aria-labelledby="accountTitle">
+    <div class="dialog-top"><div><h2 id="accountTitle">Account</h2><p>Manage your study workspace session.</p></div><button class="btn btn-icon" id="accountClose" aria-label="Close account" title="Close account" data-icon="close"></button></div>
+    <section class="settings-section account-profile"><span class="avatar" id="accountAvatar" aria-hidden="true">L</span><div><h3 id="accountIdentity">Local workspace</h3><p id="accountDetail" class="account-detail">Stored on this device.</p></div></section>
+    <section class="settings-section"><h3>Storage &amp; access</h3><p id="accountStorage">This server is in local mode. Cloud sign-in is available when the server is configured for authentication.</p></section>
+    <div class="dialog-footer"><button class="btn btn-outline" id="accountSignOut" hidden data-icon="logout">Sign out</button><button class="btn btn-primary" id="accountDone">Done</button></div>
+  </dialog>
+  <dialog id="login" class="auth-panel" aria-labelledby="loginTitle">
+    <form id="authForm" class="auth-form">
+      <span class="brand-mark" data-icon="notebook"></span>
+      <div><h2 id="loginTitle">Welcome to Lecture Whiteboard</h2><p>Sign in to access your study workspace.</p></div>
+      <label>Email<input required type="email" autocomplete="email" id="email" placeholder="you@example.com"></label>
+      <label>Password<input required type="password" autocomplete="current-password" minlength="8" id="password" placeholder="Password"></label>
       <button class="btn btn-primary" value="token?grant_type=password">Sign in</button>
-      <button class="btn" value="signup">Create account</button>
-      <button class="btn" type="button" id="google">Continue with Google</button>
+      <button class="btn btn-outline" value="signup">Create account</button>
+      <div class="auth-divider"><span>or</span></div>
+      <button class="btn btn-outline" type="button" id="google">Continue with Google</button>
       <button class="btn" type="button" id="recover">Reset password</button>
-      <span id="loginMessage"></span>
+      <span id="loginMessage" role="status"></span>
+    </form>
+  </dialog>
+  <dialog id="resetPasswordDialog" class="auth-panel" aria-labelledby="resetTitle">
+    <form id="resetPasswordForm" class="auth-form">
+      <h2 id="resetTitle">Choose a new password</h2>
+      <label>New password<input required type="password" autocomplete="new-password" minlength="8" id="newPassword"></label>
+      <button class="btn btn-primary">Update password</button><button type="button" class="btn" id="cancelPasswordReset">Cancel</button>
+      <span id="resetMessage" role="status"></span>
     </form>
   </dialog>
   <datalist id="books"></datalist><datalist id="chapters"></datalist>
@@ -534,19 +771,21 @@
   </form></dialog>
   <aside class="sidebar">
     <div class="sidebar-header">
-      <h1>Lecture Whiteboard</h1>
-      <button class="btn btn-primary" id="toggleNewRun">+ New</button>
+      <div class="brand"><span class="brand-mark" data-icon="notebook"></span><div><h1>Lecture Whiteboard</h1><div class="brand-sub">YOUR STUDY WORKSPACE</div></div></div>
+      <button class="btn btn-icon" id="sidebarClose" data-icon="sidebar" title="Hide library" aria-label="Hide library"></button>
     </div>
-
-    <button class="btn" id="importsOpen">＋ Import sources &amp; review chapters</button>
+    <div class="sidebar-actions">
+      <button class="btn btn-primary" id="toggleNewRun" data-icon="plus" aria-expanded="false">New lecture</button>
+      <button class="btn" id="importsOpen" data-icon="import">Import sources</button>
+    </div>
     <form class="new-run-form" id="newRunForm">
-      <input type="url" id="runUrl" placeholder="YouTube URL (e.g. https://www.youtube.com/watch?v=...)" />
+      <input type="url" id="runUrl" aria-label="YouTube video URL" placeholder="YouTube URL (e.g. https://www.youtube.com/watch?v=...)" />
       <div class="row-inline">
-        <input type="text" id="runNotebook" list="books" maxlength="200" placeholder="Notebook (e.g. Calculus)" />
-        <input type="text" id="runChapter" list="chapters" maxlength="200" placeholder="Chapter (e.g. Derivatives)" />
+        <input type="text" id="runNotebook" aria-label="Notebook" list="books" maxlength="200" placeholder="Notebook (e.g. Calculus)" />
+        <input type="text" id="runChapter" aria-label="Chapter" list="chapters" maxlength="200" placeholder="Chapter (e.g. Derivatives)" />
       </div>
       <div class="row-inline">
-        <input type="text" id="runModel" placeholder="Model (optional)" value="gemini-3-flash-preview" />
+        <input type="text" id="runModel" aria-label="Gemini model" placeholder="Model (optional)" value="gemini-3-flash-preview" />
         <label class="row-inline" style="white-space:nowrap;">
           <input type="checkbox" id="runDemo" style="width:auto;" /> Demo
         </label>
@@ -555,34 +794,50 @@
     </form>
 
     <div class="job-banner" id="jobBanner"></div>
-    <input type="search" class="library-search" id="librarySearch" aria-label="Search notebooks, chapters and lectures" placeholder="Search library…">
+    <div class="search-wrap"><span data-icon="search"></span><input type="search" class="library-search" id="librarySearch" aria-label="Search notebooks, chapters and lectures" placeholder="Search library…"></div>
     <dialog id="manage"><h3></h3><div></div></dialog>
-    <div class="tree" id="sidebarTree">Loading runs…</div>
+    <div class="tree" id="sidebarTree">Loading library…</div>
+    <footer class="sidebar-footer">
+      <button class="btn" id="settingsOpen" data-icon="settings">Settings</button>
+      <button class="btn profile-row" id="accountOpen" aria-label="Open account"><span class="avatar" id="profileAvatar" aria-hidden="true">L</span><span class="profile-info"><span class="profile-name" id="profileName">Local workspace</span><span class="profile-detail" id="profileDetail">On this device</span></span><span data-icon="down"></span></button>
+    </footer>
   </aside>
 
   <main class="main">
     <header class="toolbar">
       <div class="toolbar-left">
-        <span class="lecture-title" id="lectureTitle">Select a lecture from the sidebar</span>
-        <span class="pill" id="lectureStatus" style="display:none;"></span>
-        <a class="ts-link" id="lectureLink" href="#" target="_blank" rel="noopener" style="display:none;">YouTube ↗</a>
+        <div class="title-stack"><div class="breadcrumb" id="lecturePath">Library / Whiteboard</div><span class="lecture-title" id="lectureTitle">Select a lecture</span></div>
       </div>
       <div class="toolbar-right">
-        <span class="pill" id="selectionPill">0 selected</span>
-        <button class="btn" id="clearSelectionBtn" title="Clear selection">Clear</button>
-        <button class="btn" id="areaModeBtn" title="Drag on canvas to select blocks in an area">Area Select</button>
-        <button class="btn" id="autoArrangeBtn" title="Arrange blocks into a 2-column grid">Auto-Grid</button>
-        <button class="btn" id="zoomOutBtn">-</button>
-        <span class="pill" id="zoomLabel">100%</span>
-        <button class="btn" id="zoomInBtn">+</button>
+        <span class="pill" id="lectureStatus" style="display:none;"></span>
+        <a class="ts-link" id="lectureLink" href="#" target="_blank" rel="noopener" style="display:none;" data-icon="external">Source</a>
       </div>
     </header>
 
-    <div id="boardTools">
-      <button class="btn" id="hideSide">☰ Library</button><button class="btn" id="focusBoard">⛶ Focus</button>
-      <button class="btn btn-primary" id="newNote">+ Note</button>
-      <button class="btn" id="undoBoard">↶ Undo</button><button class="btn" id="redoBoard">↷ Redo</button>
-      <button id="draw" class="btn">✎ Draw</button>
+    <div id="boardTools" role="toolbar" aria-label="Whiteboard tools">
+      <div class="tool-group">
+        <button class="btn btn-icon" id="hideSide" data-icon="sidebar" title="Toggle library" aria-label="Toggle library" aria-pressed="false"></button>
+        <button class="btn btn-icon" id="focusBoard" data-icon="focus" title="Focus mode" aria-label="Focus mode" aria-pressed="false"></button>
+      </div>
+      <div class="tool-group">
+        <button class="btn btn-primary" id="newNote" data-icon="note">Note</button>
+        <button id="draw" class="btn" data-icon="pen" aria-pressed="false">Draw</button>
+      </div>
+      <div class="tool-group">
+        <button class="btn btn-icon" id="undoBoard" data-icon="undo" title="Undo (⌘Z)" aria-label="Undo"></button>
+        <button class="btn btn-icon" id="redoBoard" data-icon="redo" title="Redo (⇧⌘Z)" aria-label="Redo"></button>
+      </div>
+      <div class="tool-group">
+        <button class="btn" id="areaModeBtn" data-icon="select" title="Drag on canvas to select multiple blocks" aria-pressed="false">Select area</button>
+        <span class="pill" id="selectionPill">0 selected</span>
+        <button class="btn btn-icon" id="clearSelectionBtn" disabled data-icon="close" title="Clear selection" aria-label="Clear selection"></button>
+        <button class="btn btn-icon" id="autoArrangeBtn" data-icon="grid" title="Arrange blocks in a two-column grid" aria-label="Arrange blocks in a two-column grid"></button>
+      </div>
+      <div class="tool-group">
+        <button class="btn btn-icon" id="zoomOutBtn" data-icon="minus" title="Zoom out" aria-label="Zoom out"></button>
+        <button class="btn" id="zoomLabel" title="Reset zoom" aria-label="Reset zoom">100%</button>
+        <button class="btn btn-icon" id="zoomInBtn" data-icon="plus" title="Zoom in" aria-label="Zoom in"></button>
+      </div>
       <div id="penTools" hidden>
         <select id="penType" aria-label="Drawing tool"><option value="pen">Pen</option><option value="marker">Highlighter</option><option value="erase">Stroke eraser</option></select>
         <input aria-label="Ink color" type="color" id="inkColor" value="#3259d7">
@@ -597,30 +852,31 @@
       <button class="btn btn-primary" id="saveNote">Save note</button></dialog>
     <dialog id="viewer"><button class="btn" onclick="this.closest('dialog').close()">Close ✕</button><img id="largeImage" alt=""></dialog>
     <div class="canvas-wrap" id="canvasWrap">
+      <div class="empty-state" id="emptyState"><span class="brand-mark" data-icon="notebook"></span><h2>Your next study session</h2><p>Open a lecture from your library, or create a whiteboard from a new source.</p><button class="btn btn-primary" id="emptyNew" data-icon="plus">New lecture</button></div>
       <div class="canvas-stage" id="canvasStage">
         <svg id="ink" aria-label="Drawing layer"></svg>
         <div class="marquee" id="marquee"></div>
-        <div class="empty-state" id="emptyState">Choose a lecture run on the left or click "+ New" to generate blocks.</div>
       </div>
     </div>
 
     <section class="prompter-wrap">
       <div class="answer-drawer" id="answerDrawer">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-          <strong style="font-size:12px;color:var(--muted);">Prompter Response</strong>
-          <button class="btn" id="closeDrawerBtn" style="padding:2px 7px;">Hide</button>
+          <strong style="font-size:12px;color:var(--muted);">Study assistant</strong>
+          <button class="btn btn-icon" id="closeDrawerBtn" data-icon="close" aria-label="Hide response" title="Hide response"></button>
         </div>
         <div id="answerText" style="white-space:pre-wrap;"></div>
         <div class="answer-chips" id="answerChips"></div>
       </div>
       <form class="prompter-bar" id="prompterForm">
-        <select id="queryMode">
+        <select id="queryMode" aria-label="Question scope">
           <option value="ask">Ask</option>
           <option value="notebook">Ask notebook</option><option value="locate">Locate on Canvas</option>
         </select>
-        <input type="text" id="queryInput" placeholder="Ask about selected blocks, or ask 'where is power rule?'..." />
-        <button type="submit" class="btn btn-primary">Send</button>
+        <input type="text" id="queryInput" aria-label="Ask a study question" placeholder="Ask about this lecture or selected blocks…" />
+        <button type="submit" class="btn btn-primary" data-icon="send" aria-label="Send question" title="Send question"></button>
       </form>
+      <p class="composer-hint">Answers are grounded in your lecture notes. Check important details against the source.</p>
     </section>
   </main>
 
@@ -637,6 +893,75 @@
     };
 
     const $ = (id) => document.getElementById(id);
+
+    const uiPaths = {
+      notebook:'M4 4h14a2 2 0 0 1 2 2v14H6a2 2 0 0 1-2-2V4Zm4 0v16m4-11h5m-5 4h5',
+      sidebar:'M3 5h18v14H3zM9 5v14', plus:'M12 5v14M5 12h14', minus:'M5 12h14',
+      import:'M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4',search:'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Zm5 11.5 4.5 4.5',
+      settings:'M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7ZM9.5 3h5l.7 3 2.5 1.4 2.9-.9 2.4 4.2-2.2 2.1v2.1l2.2 2.1-2.4 4.2-2.9-.9-2.5 1.4-.7 3h-5l-.7-3-2.5-1.4-2.9.9L1 15l2.2-2.1v-2.1L1 8.7l2.4-4.2 2.9.9L8.8 6z',
+      down:'m7 10 5 5 5-5',close:'m6 6 12 12M18 6 6 18', focus:'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5',
+      note:'M4 4h12l4 4v12H4zM16 4v5h4M8 14h8m-4-4v8',pen:'m4 17 13-13 3 3L7 20H4zm11-11 3 3',
+      undo:'M8 5 3 10l5 5M3 10h11a6 6 0 0 1 6 6v2',redo:'m16 5 5 5-5 5m5-5H10a6 6 0 0 0-6 6v2',
+      select:'M9 3H3v6m12-6h6v6m0 6v6h-6m-6 0H3v-6M7 7h10v10H7z',grid:'M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z',
+      external:'M13 4h7v7m0-7-9 9M10 5H4v15h15v-6',send:'M12 20V4M5 11l7-7 7 7',
+      copy:'M8 8h12v12H8zM4 16V4h12',bin:'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
+      check:'m5 12 4 4L19 6',edit:'m4 17 13-13 3 3L7 20H4zm11-11 3 3',
+      logout:'M10 4H4v16h6M9 12h12m-4-4 4 4-4 4',more:'M5 12h.1m6.9 0h.1m6.9 0h.1'
+    };
+    // The settings gear is a compact six-spoke symbol within the icon viewport.
+    uiPaths.settings='M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM10 2h4l.6 3 2.1 1.2 2.9-1 2 3.5-2.2 2v2.6l2.2 2-2 3.5-2.9-1-2.1 1.2-.6 3h-4l-.6-3-2.1-1.2-2.9 1-2-3.5 2.2-2v-2.6l-2.2-2 2-3.5 2.9 1L9.4 5z';
+    const uiIcon = key => '<svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="'+uiPaths[key]+'"/></svg>';
+    function setIconLabel(el,key,label=''){
+      el.innerHTML=uiIcon(key);
+      if(label)el.append(document.createTextNode(label));
+    }
+    document.querySelectorAll('[data-icon]').forEach(el=>setIconLabel(el,el.dataset.icon,el.textContent.trim()));
+    const appearanceMedia=window.matchMedia('(prefers-color-scheme: dark)');
+    const prefs={theme:'system',grid:'dots'};
+    try {
+      const stored=JSON.parse(localStorage.getItem('lecture.appearance')||'{}');
+      if(['light','dark','system'].includes(stored.theme))prefs.theme=stored.theme;
+      if(['dots','plain'].includes(stored.grid))prefs.grid=stored.grid;
+    } catch {}
+    function updateAppearance(){
+      document.documentElement.dataset.theme=prefs.theme==='system'?(appearanceMedia.matches?'dark':'light'):prefs.theme;
+      document.documentElement.dataset.grid=prefs.grid;
+      document.querySelectorAll('[data-theme-choice]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.themeChoice===prefs.theme)));
+      $('gridChoice').value=prefs.grid;
+    }
+    function saveAppearance(){
+      try{localStorage.setItem('lecture.appearance',JSON.stringify(prefs))}catch{}
+      updateAppearance();
+    }
+    appearanceMedia.addEventListener('change',updateAppearance);
+    document.querySelectorAll('[data-theme-choice]').forEach(btn=>btn.onclick=()=>{prefs.theme=btn.dataset.themeChoice;saveAppearance()});
+    $('gridChoice').onchange=()=>{prefs.grid=$('gridChoice').value;saveAppearance()};
+    updateAppearance();
+    $('settingsOpen').onclick=()=>$('settingsDialog').showModal();
+    $('accountOpen').onclick=()=>$('accountDialog').showModal();
+    for(const type of ['settings','account']){
+      for(const suffix of ['Close','Done'])$(type+suffix).onclick=()=>$(type+'Dialog').close();
+    }
+    function presentAccount(session,signOut){
+      const email=session?.user?.email, signed=!!session?.access_token;
+      const identity=signed?(email||'Signed in'):'Local workspace';
+      const detail=signed?'Cloud account':'On this device';
+      const initial=signed?(email?.charAt(0).toUpperCase()||'A'):'L';
+      $('profileName').textContent=identity;$('profileDetail').textContent=detail;
+      $('profileAvatar').textContent=initial;$('accountAvatar').textContent=initial;
+      $('accountIdentity').textContent=identity;
+      $('accountDetail').textContent=signed?'Authenticated session':'Stored on this device.';
+      $('accountStorage').textContent=signed?'This workspace uses the configured cloud account. Sign out to end your session.':'This server is in local mode. Cloud sign-in is available when the server is configured for authentication.';
+      $('accountSignOut').hidden=!signed;
+      $('accountSignOut').onclick=signOut||null;
+    }
+    presentAccount(null);
+    if(window.matchMedia('(max-width: 680px)').matches) document.body.classList.add('collapsed');
+    function syncWorkspaceControls(){
+      $('hideSide').setAttribute('aria-pressed',String(document.body.classList.contains('collapsed')));
+      $('focusBoard').setAttribute('aria-pressed',String(document.body.classList.contains('focus')));
+    }
+    syncWorkspaceControls();
 
     function formatTime(sec) {
       const s = Math.max(0, Math.floor(sec));
@@ -692,7 +1017,7 @@
       const on=!ink.classList.contains('drawing');
       ink.classList.toggle('drawing',on);
       $('penTools').hidden=!on;
-      $('draw').textContent=on?'Done drawing':'✎ Draw';
+      setIconLabel($('draw'),'pen',on?'Done':'Draw');$('draw').setAttribute('aria-pressed',String(on));
       if(on&&state.areaMode)$('areaModeBtn').click();
     };
     $('clearInk').onclick=()=>{if(confirm('Clear all handwriting on this board?'))saveBoard('clear')};
@@ -797,12 +1122,13 @@
       panel.showModal();
     }
     $('newNote').onclick=()=>state.currentData?compose():alert('Open a lecture first.');
-    $('hideSide').onclick=()=>document.body.classList.toggle('collapsed');
-    $('focusBoard').onclick=()=>document.body.classList.toggle('focus');
+    $('hideSide').onclick=()=>{document.body.classList.toggle('collapsed');syncWorkspaceControls()};
+    $('sidebarClose').onclick=$('hideSide').onclick;
+    $('focusBoard').onclick=()=>{document.body.classList.toggle('focus');syncWorkspaceControls()};
     $('undoBoard').onclick=()=>saveBoard('undo');
     $('redoBoard').onclick=()=>saveBoard('redo');
     document.addEventListener('keydown',e=>{
-      if(e.key==='Escape')document.body.classList.remove('focus');
+      if(e.key==='Escape'){document.body.classList.remove('focus');syncWorkspaceControls()}
       if(e.target.closest('textarea,input,dialog,[contenteditable]'))return;
       if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'){
         e.preventDefault();saveBoard(e.shiftKey?'redo':'undo');
@@ -811,7 +1137,7 @@
     function decorate(card,b,bounds){
       const bar=document.createElement('div');bar.className='card-tools';
       function tool(label,fn){
-        const btn=document.createElement('button');btn.className='btn';btn.textContent=label;btn.onclick=fn;bar.append(btn);
+        const btn=document.createElement('button');btn.className='btn'+(label==='Delete'?' danger':'');setIconLabel(btn,{Write:'pen',Duplicate:'copy',Delete:'bin'}[label],label);btn.onclick=fn;bar.append(btn);
       }
       tool('Write',()=>compose(b));
       tool('Duplicate',()=>saveBoard('copy',{id:b.id,bounds:{...bounds,x:bounds.x+42,y:bounds.y+42}}));
@@ -869,7 +1195,7 @@
       $(ch).onfocus=()=>chapterChoices($(book).value);
     }
     function newIn(nb='',ch=''){
-      $('newRunForm').classList.add('open');
+      $('newRunForm').classList.add('open');$('toggleNewRun').setAttribute('aria-expanded','true');
       $('runNotebook').value=nb;$('runChapter').value=ch;chapterChoices(nb);
       $(nb?(ch?'runUrl':'runChapter'):'runNotebook').focus();
     }
@@ -898,7 +1224,7 @@
         if(!data.runs.some(r=>r.run_id===active)){
           state.currentRunId=null;state.currentData=null;state.selectedIds.clear();state.history=[];
           $('answerDrawer').classList.remove('open');
-          $('lectureTitle').textContent='Select a lecture';
+          $('lectureTitle').textContent='Select a lecture';$('lecturePath').textContent='Library / Whiteboard';
           $('lectureStatus').style.display=$('lectureLink').style.display='none';
           updateSelectionUI();renderCanvas();
         }
@@ -983,7 +1309,7 @@
         add.title=(ch?'Add lecture to ':'Add chapter to ')+name;
         add.setAttribute('aria-label',add.title);
         add.onclick=()=>ch?newIn(nb,ch):createFolder(nb);
-        const more=document.createElement('button');more.className='secondary';more.textContent='•••';
+        const more=document.createElement('button');more.className='secondary';more.innerHTML=uiIcon('more');
         more.title='Manage '+name;more.setAttribute('aria-label',more.title);
         more.onclick=()=>manage(ch?'chapter':'book',nb,ch);
         row.append(more);
@@ -1011,7 +1337,7 @@
             row.ondragstart=e=>e.dataTransfer.setData('application/x-lecture',run.run_id);
             open.title=run.title;open.onclick=()=>openRun(run.run_id);
             if(run.run_id===state.currentRunId)open.setAttribute('aria-current','page');
-            move.textContent='•••';move.title='Manage lecture';move.setAttribute('aria-label','Manage '+run.title);move.onclick=()=>manage('lecture',nb,ch,run);
+            move.innerHTML=uiIcon('more');move.title='Manage lecture';move.setAttribute('aria-label','Manage '+run.title);move.onclick=()=>manage('lecture',nb,ch,run);
             group.append(row);
           }
         }
@@ -1035,12 +1361,15 @@
       updateSelectionUI();
       renderSidebar();
       renderCanvas();
+      if(window.matchMedia('(max-width: 680px)').matches){document.body.classList.add('collapsed');syncWorkspaceControls()}
     }
 
     function updateSelectionUI() {
+      $('clearSelectionBtn').disabled=!state.selectedIds.size;
       $('selectionPill').textContent = `${state.selectedIds.size} selected`;
       document.querySelectorAll('.block-card').forEach((card) => {
-        card.classList.toggle('selected', state.selectedIds.has(card.dataset.blockId));
+        const selected=state.selectedIds.has(card.dataset.blockId);
+        card.classList.toggle('selected',selected);card.querySelector('.select-btn')?.setAttribute('aria-pressed',String(selected));
       });
     }
 
@@ -1057,15 +1386,17 @@
 
       const evTitle = state.runs.find(r=>r.run_id===state.currentRunId)?.title || data.evidence?.title || state.currentRunId;
       $('lectureTitle').textContent = evTitle;
+      const currentRow=state.runs.find(r=>r.run_id===state.currentRunId);
+      $('lecturePath').textContent=[currentRow?.notebook_id,currentRow?.chapter_id].filter(Boolean).join(' / ')||'Lecture / Whiteboard';
       const statusEl = $('lectureStatus');
       statusEl.style.display = 'inline-block';
-      statusEl.textContent = (data.status || 'unknown') + (data.pipeline_status === 'failed' || data.pipeline_status === 'running' ? ' · last saved output' : '');
+      statusEl.textContent = ({needs_review:'Needs review',draft_ready_for_human_review:'Draft ready',demo:'Demo'}[data.status]||'Draft') + (data.pipeline_status === 'failed' || data.pipeline_status === 'running' ? ' · last saved output' : '');
       statusEl.className = 'pill ' + (data.status === 'needs_review' ? 'warn' : 'ok');
 
       const linkEl = $('lectureLink');
       if (data.source?.url) {
         linkEl.href = data.source.url;
-        linkEl.style.display = 'inline-block';
+        linkEl.style.display = 'inline-flex';
       } else {
         linkEl.style.display = 'none';
       }
@@ -1132,8 +1463,8 @@
             </div>
             <div class="block-actions">
               ${tsUrl ? `<a class="ts-link" href="${escapeHtml(tsUrl)}" target="_blank" rel="noopener">▶ ${formatTime(firstSec)}</a>` : ''}
-              <button class="btn select-btn" style="padding:2px 6px;">Select</button>
-              <button class="btn edit-btn" style="padding:2px 6px;">Edit</button>
+              <button class="btn btn-icon select-btn" title="Select block" aria-label="Select block" aria-pressed="false">${uiIcon('check')}</button>
+              <button class="btn btn-icon edit-btn" title="Edit block with AI" aria-label="Edit block with AI">${uiIcon('edit')}</button>
             </div>
           </div>
           <div class="block-body">
@@ -1356,6 +1687,7 @@
     $('areaModeBtn').onclick = () => {
       state.areaMode = !state.areaMode;
       $('areaModeBtn').classList.toggle('btn-active', state.areaMode);
+      $('areaModeBtn').setAttribute('aria-pressed',String(state.areaMode));
     };
     $('clearSelectionBtn').onclick = () => {
       state.selectedIds.clear();
@@ -1374,6 +1706,7 @@
     }
     $('zoomInBtn').onclick=()=>zoomAt(state.zoom*1.12);
     $('zoomOutBtn').onclick=()=>zoomAt(state.zoom/1.12);
+    $('zoomLabel').onclick=()=>zoomAt(1);
     let gestureStart=null;
     canvasWrap.addEventListener('wheel',e=>{
       if(!e.ctrlKey) return; // Native two-finger scrolling pans both axes.
@@ -1389,7 +1722,9 @@
     $('autoArrangeBtn').onclick=()=>saveBoard('grid');
 
     // New run form & job polling
-    $('toggleNewRun').onclick = () => $('newRunForm').classList.toggle('open');
+    const setNewRunOpen=on=>{$('newRunForm').classList.toggle('open',on);$('toggleNewRun').setAttribute('aria-expanded',String(on));};
+    $('toggleNewRun').onclick=()=>{setNewRunOpen(!$('newRunForm').classList.contains('open'));if($('newRunForm').classList.contains('open'))$('runUrl').focus()};
+    $('emptyNew').onclick=()=>{document.body.classList.remove('collapsed','focus');syncWorkspaceControls();setNewRunOpen(true);$('runUrl').focus()};
     $('newRunForm').onsubmit = async (ev) => {
       ev.preventDefault();
       const payload = {
@@ -1409,7 +1744,7 @@
         alert(data.error || 'Failed to start run');
         return;
       }
-      $('newRunForm').classList.remove('open');
+      $('newRunForm').classList.remove('open');$('toggleNewRun').setAttribute('aria-expanded','false');
       pollJob(data.job_id);
     };
 
@@ -1553,8 +1888,22 @@
       if(params.has('access_token')){
         history.replaceState(null,'',location.pathname);
         if(params.get('type')==='recovery'){
-          const password=prompt('Enter your new password');
-          if(password) await auth('user',{password},params.get('access_token'));
+          const reset=$('resetPasswordDialog');
+          await new Promise(resolve=>{
+            reset.onclose=resolve;
+            $('cancelPasswordReset').onclick=()=>reset.close();
+            $('resetPasswordForm').onsubmit=async e=>{
+              e.preventDefault();
+              const submit=e.submitter;submit.disabled=true;
+              try{
+                await auth('user',{password:$('newPassword').value},params.get('access_token'));
+                $('newPassword').value='';reset.close();
+              }catch(err){$('resetMessage').textContent=err.message}
+              finally{submit.disabled=false}
+            };
+            reset.showModal();
+          });
+          $('newPassword').value='';
         }
         sessionStorage.setItem('session',JSON.stringify(Object.fromEntries(params)));
       }
@@ -1577,9 +1926,13 @@
         };
         return;
       }
-      const logout=document.createElement('button');logout.className='btn';logout.textContent='Sign out';
-      logout.onclick=async()=>{sessionStorage.removeItem('session');try{await auth('logout',{},session.access_token)}finally{location.reload()}};
-      $('sidebarTree').before(logout);
+      if(!session.user?.email){
+        try{
+          const user=await native(cfg.url+'/auth/v1/user',{headers:{apikey:cfg.key,Authorization:'Bearer '+session.access_token}});
+          if(user.ok)session.user=await user.json();
+        }catch{}
+      }
+      presentAccount(session,async()=>{sessionStorage.removeItem('session');try{await auth('logout',{},session.access_token)}finally{location.reload()}});
       let refreshing;
       window.fetch=async(url,opts={})=>{
         if(!String(url).startsWith('/api/')) return native(url,opts);
@@ -1588,7 +1941,7 @@
         if(r.status===401){
           try{
             refreshing??=auth('token?grant_type=refresh_token',{refresh_token:session.refresh_token});
-            session=await refreshing;sessionStorage.setItem('session',JSON.stringify(session));
+            session=await refreshing;sessionStorage.setItem('session',JSON.stringify(session));presentAccount(session,$('accountSignOut').onclick);
             r=await send();
           }catch{sessionStorage.removeItem('session');location.reload()}
           finally{refreshing=null}
