@@ -487,6 +487,22 @@
     #manage button:hover{background:var(--surface-2)}
     #manage h3{overflow-wrap:anywhere;margin:0 0 12px}
     .tree .trash{margin-top:18px;width:100%;color:var(--muted);font-size:13px}
+    
+    .collapsed .sidebar,.focus .sidebar,.focus .toolbar,.focus .prompter-wrap{display:none}
+    .toolbar{overflow-x:auto}.toolbar-left{flex-shrink:0}
+    #boardTools,.card-tools,#format{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+    #boardTools{padding:7px 12px;border-bottom:1px solid var(--border);background:white;font-size:12px}
+    #boardTools .btn{min-height:34px}
+    #saveState{margin-left:auto;color:var(--muted)}
+    .drag-over{background:#dbeafe}
+    #compose{border:none;border-radius:16px;width:min(540px,94vw);max-height:88vh}
+    #compose input,#compose textarea{display:block;width:100%;margin:12px 0;padding:10px;border:1px solid var(--border);border-radius:8px;font:inherit}
+    #viewer{width:100vw;height:100dvh;max-width:none;max-height:none;border:0;padding:0}
+    #largeImage{width:100%;height:100%;object-fit:contain}
+    #viewer button{position:fixed;right:20px;top:20px;z-index:2}
+    dialog::backdrop{background:#0b193b77}
+    .block-header{touch-action:none}
+    @media(pointer:coarse){.corner{opacity:1;width:20px;height:20px}}
     </style>
 </head>
 <body>
@@ -555,6 +571,17 @@
       </div>
     </header>
 
+    <div id="boardTools">
+      <button class="btn" id="hideSide">☰ Library</button><button class="btn" id="focusBoard">⛶ Focus</button>
+      <button class="btn btn-primary" id="newNote">+ Note</button>
+      <button class="btn" id="undoBoard">↶ Undo</button><button class="btn" id="redoBoard">↷ Redo</button>
+      <span id="saveState" role="status"></span>
+    </div>
+    <dialog id="compose"><strong>Note editor</strong><input id="cardName" placeholder="Note title">
+      <div id="format"><button class="btn" data-wrap="## ">Heading</button><button class="btn" data-wrap="**">Bold</button><button class="btn" data-wrap="*">Italic</button><button class="btn" data-wrap="==">Highlight</button><button class="btn" data-wrap="- ">List</button><button class="btn" data-wrap="$$">∑ Equation</button></div>
+      <div id="fields"></div><button class="btn" onclick="this.closest('dialog').close()">Cancel</button>
+      <button class="btn btn-primary" id="saveNote">Save note</button></dialog>
+    <dialog id="viewer"><button class="btn" onclick="this.closest('dialog').close()">Close ✕</button><img id="largeImage" alt=""></dialog>
     <div class="canvas-wrap" id="canvasWrap">
       <div class="canvas-stage" id="canvasStage">
         <div class="marquee" id="marquee"></div>
@@ -574,7 +601,7 @@
       <form class="prompter-bar" id="prompterForm">
         <select id="queryMode">
           <option value="ask">Ask</option>
-          <option value="locate">Locate on Canvas</option>
+          <option value="notebook">Ask notebook</option><option value="locate">Locate on Canvas</option>
         </select>
         <input type="text" id="queryInput" placeholder="Ask about selected blocks, or ask 'where is power rule?'..." />
         <button type="submit" class="btn btn-primary">Send</button>
@@ -626,6 +653,106 @@
           });
         } catch (_) {}
       }
+    }
+
+    let pending=Promise.resolve();
+    function saveBoard(action,fields={},refresh=true){
+      const run=state.currentRunId, data=state.currentData;
+      if(!run)return Promise.resolve(false);
+      const request=async()=>{
+        $('saveState').textContent='Saving…';
+        const res=await fetch('/api/board',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({run_id:run,version:data.board_version||0,action,...fields})});
+        const reply=await res.json();
+        if(!res.ok)throw Error(reply.error);
+        data.board_version=reply.version;
+        if(run===state.currentRunId){
+          if(refresh)await openRun(run);
+          $('saveState').textContent='Saved';
+        }
+        return true;
+      };
+      pending=pending.then(request).catch(async error=>{
+        $('saveState').textContent='Save failed';alert(error.message);
+        if(run===state.currentRunId)await openRun(run);
+        return false;
+      });
+      return pending;
+    }
+    function placement(){
+      const wrap=$('canvasWrap');
+      return {x:Math.round((wrap.scrollLeft+55)/state.zoom),y:Math.round((wrap.scrollTop+65)/state.zoom),width:460,height:320};
+    }
+    function rich(text){
+      return escapeHtml(text).replace(/^## (.+)$/gm,'<strong style="font-size:1.25em">$1</strong>')
+        .replace(/^[-*] /gm,'• ').replace(/\*\*(.+?)\*\*/g,'<b>$1</b>')
+        .replace(/==(.+?)==/g,'<mark>$1</mark>').replace(/\*([^*\n]+)\*/g,'<i>$1</i>');
+    }
+    function compose(block){
+      const panel=$('compose'), inputs=$('fields');
+      const title=$('cardName');
+      title.value=block?.title||'';title.disabled=!!block&&!block.bounds;
+      inputs.replaceChildren();
+      let active;
+      for(const el of block?.elements||[{id:'body'}]){
+        const box=document.createElement('textarea');
+        box.dataset.id=el.id;box.rows=5;box.placeholder='Write your note…';
+        box.value=[el.body_markdown||el.key_points?.join('\n'),el.latex?'$$'+el.latex+'$$':''].filter(Boolean).join('\n');
+        const preview=document.createElement('div');preview.className='note-body';
+        box.oninput=()=>{preview.innerHTML=rich(box.value);renderMathIn(preview)};
+        box.onfocus=()=>active=box;
+        inputs.append(box,preview);box.oninput();active??=box;
+      }
+      for(const btn of panel.querySelectorAll('[data-wrap]')){
+        btn.onclick=()=>{
+          const prefix=btn.dataset.wrap, suffix=prefix.endsWith(' ')?'':prefix;
+          const a=active.selectionStart,b=active.selectionEnd;
+          active.setRangeText(prefix+active.value.slice(a,b)+suffix,a,b,'end');
+          active.focus();active.setSelectionRange(a+prefix.length,b+prefix.length);active.oninput();
+        };
+      }
+      $('saveNote').onclick=async()=>{
+        const values=Object.fromEntries([...inputs.querySelectorAll('textarea')].map(t=>[t.dataset.id,t.value]));
+        if(await saveBoard(block?'write':'add',{id:block?.id,title:title.value,body:values.body,values,bounds:placement()}))panel.close();
+      };
+      panel.showModal();
+    }
+    $('newNote').onclick=()=>state.currentData?compose():alert('Open a lecture first.');
+    $('hideSide').onclick=()=>document.body.classList.toggle('collapsed');
+    $('focusBoard').onclick=()=>document.body.classList.toggle('focus');
+    $('undoBoard').onclick=()=>saveBoard('undo');
+    $('redoBoard').onclick=()=>saveBoard('redo');
+    document.addEventListener('keydown',e=>{
+      if(e.key==='Escape')document.body.classList.remove('focus');
+      if(e.target.closest('textarea,input,dialog,[contenteditable]'))return;
+      if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'){
+        e.preventDefault();saveBoard(e.shiftKey?'redo':'undo');
+      }
+    });
+    function decorate(card,b,bounds){
+      const bar=document.createElement('div');bar.className='card-tools';
+      function tool(label,fn){
+        const btn=document.createElement('button');btn.className='btn';btn.textContent=label;btn.onclick=fn;bar.append(btn);
+      }
+      tool('Write',()=>compose(b));
+      tool('Duplicate',()=>saveBoard('copy',{id:b.id,bounds:{...bounds,x:bounds.x+42,y:bounds.y+42}}));
+      tool('Delete',()=>{if(confirm('Remove this block? You can undo this.'))saveBoard('delete',{id:b.id})});
+      card.querySelector('.block-body').prepend(bar);
+      if(b.bounds)card.querySelector('.edit-btn').remove();
+      card.querySelectorAll('.diagram-box img').forEach(img=>{
+        img.style.cursor='zoom-in';img.tabIndex=0;
+        img.onclick=()=>{$('largeImage').src=img.src;$('largeImage').alt=img.alt;$('viewer').showModal()};
+        img.onkeydown=e=>{if(e.key==='Enter')img.click()};
+      });
+    }
+    function enableDrop(node,book,chapter){
+      node.ondragover=e=>{if(e.dataTransfer.types.includes('application/x-lecture')){e.preventDefault();node.classList.add('drag-over')}};
+      node.ondragleave=()=>node.classList.remove('drag-over');
+      node.ondrop=e=>{
+        e.preventDefault();node.classList.remove('drag-over');
+        const r=state.runs.find(x=>x.run_id===e.dataTransfer.getData('application/x-lecture'));
+        if(r)change({action:'move',kind:'lecture',book:r.notebook_id,chapter:r.chapter_id,id:r.run_id,destination:book,name:chapter||'General'});
+      };
     }
 
     async function loadRuns(selectRunId = null) {
@@ -764,7 +891,7 @@
         more.title='Manage '+name;more.setAttribute('aria-label',more.title);
         more.onclick=()=>manage(ch?'chapter':'book',nb,ch);
         row.append(more);
-        sync();parent.append(row,children);return children;
+        enableDrop(row,nb,ch);sync();parent.append(row,children);return children;
       }
       for(const nb of names){
         const chapters=Object.entries(state.notebooks[nb]).map(([ch,rows])=>[ch,rows.filter(r=>match(nb)||match(ch)||match(r.title))]).filter(([ch,rows])=>match(nb)||match(ch)||rows.length);
@@ -784,6 +911,8 @@
               '</strong><small>'+count(Number(run.block_count),'block')+' · '+count(Number(run.diagram_count),'diagram')+
               (run.status==='needs_review'?' · Review':run.status==='demo'?' · Demo':'')+'</small></span></button><button class="secondary">'+icon('move')+'</button>';
             const [open,move]=row.children;
+            row.draggable=true;
+            row.ondragstart=e=>e.dataTransfer.setData('application/x-lecture',run.run_id);
             open.title=run.title;open.onclick=()=>openRun(run.run_id);
             if(run.run_id===state.currentRunId)open.setAttribute('aria-current','page');
             move.textContent='•••';move.title='Manage lecture';move.setAttribute('aria-label','Manage '+run.title);move.onclick=()=>manage('lecture',nb,ch,run);
@@ -846,11 +975,11 @@
       const evMap = Object.fromEntries((data.evidence?.evidence || []).map((e) => [e.id, e]));
       const recMap = Object.fromEntries((data.block_records || []).map((r) => [r.local_id, r]));
       const assetByDiagram = Object.fromEntries((data.diagram_assets || []).map((d) => [d.diagram_id, d]));
-      const blocks = [...(data.plan?.blocks || [])].sort((a, b) => a.order - b.order);
+      const blocks = [...(data.visible || data.plan?.blocks || [])].sort((a, b) => a.order - b.order);
 
       blocks.forEach((b, idx) => {
         const rec = recMap[b.id] || {};
-        const bounds = rec.canvas_bounds || {
+        const bounds = b.bounds || rec.canvas_bounds || {
           x: 40 + (idx % 2) * 520,
           y: 40 + Math.floor(idx / 2) * 380,
           width: 460,
@@ -883,7 +1012,7 @@
             }
           }
           const pointsHtml = (el.key_points || []).map((p) => `<li>${escapeHtml(p)}</li>`).join('');
-          const notesHtml = el.body_markdown ? `<div class="note-body">${escapeHtml(el.body_markdown)}</div>` : '';
+          const notesHtml = el.body_markdown ? `<div class="note-body">${rich(el.body_markdown)}</div>` : '';
           return `
             <div class="element-box">
               <div class="element-head">
@@ -986,7 +1115,7 @@
         // Dragging on block header
         const runIdAtRender = state.currentRunId;
         const header = card.querySelector('.block-header');
-        header.addEventListener('mousedown', (ev) => {
+        header.addEventListener('pointerdown', (ev) => {
           if (ev.target.closest('button, a')) return;
           ev.preventDefault();
           const startX = ev.clientX;
@@ -1001,25 +1130,17 @@
             card.style.top = `${Math.max(0, Math.round(origY + dy))}px`;
           };
           const onUp = async () => {
-            window.removeEventListener('mousemove', onMove);
-            window.removeEventListener('mouseup', onUp);
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
             const newX = parseFloat(card.style.left) || 0;
             const newY = parseFloat(card.style.top) || 0;
             if (newX !== origX || newY !== origY) {
-              const res = await fetch(`/api/runs/${encodeURIComponent(runIdAtRender)}/blocks/${encodeURIComponent(b.id)}`, {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ canvas_bounds: { x: newX, y: newY, width: bounds.width || 460, height: bounds.height || card.offsetHeight } }),
-              });
-              if (!res.ok) { alert('Unable to save layout'); if (state.currentRunId === runIdAtRender) await openRun(runIdAtRender); }
-              else {
-                bounds.x = newX; bounds.y = newY; bounds.height = bounds.height || card.offsetHeight;
-                resizeCanvas();
-              }
+              bounds.x=newX;bounds.y=newY;resizeCanvas();
+              await saveBoard('layout',{id:b.id,bounds:{...bounds}},false);
             }
           };
-          window.addEventListener('mousemove', onMove);
-          window.addEventListener('mouseup', onUp);
+          window.addEventListener('pointermove', onMove);
+          window.addEventListener('pointerup', onUp);
         });
 
         const fit = () => {
@@ -1054,15 +1175,11 @@
             handle.onpointerup=async ()=>{
               handle.onpointermove=null;
               resizeCanvas();
-              try {
-                const res=await fetch('/api/runs/'+encodeURIComponent(runIdAtRender)+'/blocks/'+encodeURIComponent(b.id),
-                  {method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({canvas_bounds:bounds})});
-                if(!res.ok) throw Error();
-              } catch {Object.assign(bounds,orig);fit();alert('Resize could not be saved.');}
+              await saveBoard('layout',{id:b.id,bounds:{...bounds}},false);
             };
           };
         }
-        stage.appendChild(card);
+        decorate(card,b,bounds);stage.appendChild(card);
         renderMathIn(card); fit();
         if(sessionStorage.getItem('session')) card.querySelectorAll('img').forEach(async img=>{
           const r=await fetch(img.getAttribute('src'));
@@ -1164,21 +1281,7 @@
     },{passive:false});
     canvasWrap.addEventListener('gestureend',e=>{e.preventDefault();gestureStart=null},{passive:false});
 
-    $('autoArrangeBtn').onclick = async () => {
-      if (!state.currentData) return;
-      const blocks = [...(state.currentData.plan?.blocks || [])].sort((a, b) => a.order - b.order);
-      for (let i = 0; i < blocks.length; i++) {
-        const b = blocks[i];
-        const x = 40 + (i % 2) * 510;
-        const y = 40 + Math.floor(i / 2) * 440;
-        await fetch(`/api/runs/${encodeURIComponent(state.currentRunId)}/blocks/${encodeURIComponent(b.id)}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ canvas_bounds: { x, y, width: 460, height: 340 } }),
-        });
-      }
-      await openRun(state.currentRunId);
-    };
+    $('autoArrangeBtn').onclick=()=>saveBoard('grid');
 
     // New run form & job polling
     $('toggleNewRun').onclick = () => $('newRunForm').classList.toggle('open');
@@ -1257,7 +1360,8 @@
           run_id: state.currentRunId,
           query,
           history:state.history.slice(-4), selected_block_ids: Array.from(state.selectedIds),
-          mode: $('queryMode').value,
+          mode: $('queryMode').value==='notebook'?'ask':$('queryMode').value,
+          scope:$('queryMode').value,
         }),
       });
       const data = await res.json();
@@ -1281,7 +1385,10 @@
         for(const ref of part.refs){
           const btn=document.createElement('button');btn.className='btn';
           btn.textContent='Block #'+ref.number+' · '+ref.title;
-          btn.onclick=()=>Array.from(document.querySelectorAll('.block-card')).find(c=>c.dataset.blockId===ref.id)?.scrollIntoView({behavior:'smooth',block:'center',inline:'center'});
+          btn.onclick=async()=>{
+            if(ref.origin)await openRun(ref.origin[0]);
+            Array.from(document.querySelectorAll('.block-card')).find(c=>c.dataset.blockId===(ref.origin?.[1]||ref.id))?.scrollIntoView({behavior:'smooth',block:'center',inline:'center'});
+          };
           output.append(btn);
           if(ref.url){
             const a=document.createElement('a');a.href=ref.url;a.target='_blank';a.rel='noopener';
