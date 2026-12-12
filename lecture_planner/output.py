@@ -27,7 +27,7 @@ class RunResult(Record):
     metrics: dict
     edited_block_ids: list[str] = Field(default_factory=list)
 
-def report(url, lecture, plan, status, audit):
+def report(url, lecture, plan, status, audit, citations=None):
     lines = [f'# {lecture.title}', '', f'Source: {url}', f'Status: {status}', '',
              'These are AI-generated draft notes. Completeness and timestamps require human review.', '']
     for b in sorted(plan.blocks, key=lambda x: x.order):
@@ -39,6 +39,9 @@ def report(url, lecture, plan, status, audit):
             else: lines += [f'- {p}' for p in el.key_points]
         ev = [e for e in lecture.evidence if e.id in b.evidence_ids]
         start = min((s.start_seconds for e in ev for s in e.spans), default=None)
+        if citations:
+            lines += [f"Source · {citations[i]['label']} · {citations[i]['location']}" for i in b.evidence_ids]
+            continue
         lines += ['', (f'[Source at {int(start)}s]({url}&t={int(start)})' if start is not None else 'Source timestamp unresolved — review required'), f'Evidence: {", ".join(b.evidence_ids)}', '']
     lines += ['## Diagram requirements', *[f'- {d.id}: {d.purpose}; unresolved: {d.unresolved_details}' for d in plan.diagrams], '',
               '## Coverage review', audit.coverage_assessment, *[f'- {i.severity}: {i.description}' for i in audit.issues]]
@@ -73,7 +76,7 @@ def finalize(run, config, evidence, plan, audit, store, factory=None, demo=False
                 asset.update(status="pending_generation", svg=None, scene=None)
                 (run/"checkpoints"/"diagrams.json").unlink(missing_ok=True)
     review = bool(audit.issues or evidence.unexamined_or_unclear or plan.uncertainties or
-                  plan.excluded_evidence or any(e.uncertainty or not e.spans for e in evidence.evidence) or
+                  plan.excluded_evidence or any(e.uncertainty or not e.spans and e.modality!="imported" for e in evidence.evidence) or
                   any(d.unresolved_details for d in plan.diagrams) or assets)
     status = "demo" if demo else "needs_review" if review else "draft_ready_for_human_review"
     metrics = store.metrics()
@@ -81,7 +84,7 @@ def finalize(run, config, evidence, plan, audit, store, factory=None, demo=False
     metrics.update(evidence_count=len(evidence.evidence), covered_evidence_count=len(covered),
                    excluded_evidence_count=len(plan.excluded_evidence), block_count=len(plan.blocks),
                    blocking_issues=sum(i.severity=="blocking" for i in audit.issues),
-                   review_issues=len(audit.issues), missing_timestamps=sum(not e.spans for e in evidence.evidence),
+                   review_issues=len(audit.issues), missing_timestamps=sum(not e.spans and e.modality!="imported" for e in evidence.evidence),
                    pending_diagrams=sum(a["status"]=="pending_generation" for a in assets),
                    coverage_fraction=len(covered)/len(evidence.evidence))
     records = build_block_records(plan, run.name, config.get("notebook_id"), config.get("chapter_id"), config["model"])
@@ -92,6 +95,6 @@ def finalize(run, config, evidence, plan, audit, store, factory=None, demo=False
     for name in ("evidence", "plan", "audit"):
         save(run/f"{name}.json", result[name])
     save(run/"result.json", result)
-    (run/"blocks.md").write_text(report(config["url"], evidence, plan, status, audit))
+    (run/"blocks.md").write_text(report(config["url"], evidence, plan, status, audit, config.get("citations")))
     store.set_status(status, execution_completed=True, metrics=metrics)
     return result

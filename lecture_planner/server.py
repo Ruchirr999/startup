@@ -449,11 +449,12 @@ class JobManager:
                     job['status'] = 'completed'
                 else:
                     job['status'] = 'failed'
-                    job['error'] = job['logs'].strip()[-500:] or f'Exit code {proc.returncode}'
+                    from .sources import explain
+                    job['error'] = explain(RuntimeError(job['logs'][-2000:]))
         except Exception as exc:
             with self._lock:
                 job['status'] = 'failed'
-                job['error'] = f'Process failed: {type(exc).__name__}'
+                job['error'] = 'Could not start processing. Check your local installation.'
 
     def get(self, job_id: str) -> dict | None:
         with self._lock:
@@ -534,12 +535,12 @@ def make_handler(runs_dir: Path, jobs: JobManager, use_llm: bool = True):
         def _read_json(self) -> dict | None:
             try:
                 length = int(self.headers.get('Content-Length','0') or 0)
-                if not 0 <= length <= MAX_BODY or self.headers.get_content_type()!='application/json':
+                if not 0 <= length <= (18_000_000 if urlparse(self.path).path=='/api/import' else MAX_BODY) or self.headers.get_content_type()!='application/json':
                     return None
                 raw = self.rfile.read(length)
                 data = json.loads(raw.decode('utf-8'))
                 return data if isinstance(data,dict) else None
-            except (ValueError, UnicodeError):
+            except (ValueError, UnicodeError, RecursionError):
                 return None
 
         def do_GET(self):
@@ -548,6 +549,8 @@ def make_handler(runs_dir: Path, jobs: JobManager, use_llm: bool = True):
             parsed = urlparse(self.path)
             path = parsed.path
 
+            if path == '/imports.js':
+                return self._send_bytes(200,'text/javascript; charset=utf-8',(WEB_DIR/'imports.js').read_bytes())
             if path == '/' or path == '/index.html':
                 index_file = WEB_DIR / 'index.html'
                 if not index_file.is_file():
@@ -645,8 +648,19 @@ def make_handler(runs_dir: Path, jobs: JobManager, use_llm: bool = True):
             path = parsed.path
             payload = self._read_json()
             if payload is None:
+                if path=='/api/import':
+                    return self._send_json(400,{'error':'Invalid upload. Use supported files under 12 MB total.'})
                 self._send_json(HTTPStatus.BAD_REQUEST, {'error': 'Invalid JSON body'})
                 return
+
+            if path == '/api/import':
+                from .imports import dispatch
+                from .sources import explain
+                try:
+                    response=dispatch(self.root,payload,self.account)
+                except Exception as exc:
+                    return self._send_json(400,{'error':explain(exc)})
+                return self._send_json(200,response)
 
             if path == '/api/board':
                 from copy import deepcopy
@@ -796,6 +810,8 @@ def make_handler(runs_dir: Path, jobs: JobManager, use_llm: bool = True):
                                 el['evidence_ids']=[prefix+i for i in el['evidence_ids']]
                             combined.append(b)
                         observations.extend({**e,'id':row['run_id']+'::'+e['id']} for e in lecture['evidence']['evidence'])
+                    from .imports import references
+                    combined.extend(references(self.root,{r['run_id'] for r in listing if r['notebook_id']==active['notebook_id']}))
                     result={'plan':{'blocks':combined},'evidence':{'evidence':observations},'block_records':[]}
                     selected=[]
                 reply = answer_query(

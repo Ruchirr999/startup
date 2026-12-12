@@ -20,7 +20,7 @@ class Evidence(Record):
     topic_id: str
     kind: Literal['definition', 'explanation', 'equation', 'derivation', 'example', 'diagram', 'comparison', 'caveat']
     statement: str = Field(min_length=1)
-    modality: Literal['audio', 'visual', 'both']
+    modality: Literal['audio', 'visual', 'both', 'imported']
     spans: list[Span]
     concepts: list[str]
     latex: str | None
@@ -39,10 +39,16 @@ class Gap(Record):
 class LectureEvidence(Record):
     title: str
     language: str
-    duration_seconds: float = Field(gt=0)
+    duration_seconds: float = Field(ge=0)
     topics: list[Topic] = Field(min_length=1)
     evidence: list[Evidence] = Field(min_length=1)
     unexamined_or_unclear: list[Gap]
+
+    @model_validator(mode="after")
+    def check_duration(self):
+        if self.duration_seconds==0 and any(e.modality!="imported" for e in self.evidence):
+            raise ValueError("Video duration must be positive")
+        return self
 
 class DiagramElement(Record):
     id: str

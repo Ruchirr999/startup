@@ -34,7 +34,8 @@
           "enum": [
             "audio",
             "visual",
-            "both"
+            "both",
+            "imported"
           ],
           "title": "Modality",
           "type": "string"
@@ -186,7 +187,7 @@
       "type": "string"
     },
     "duration_seconds": {
-      "exclusiveMinimum": 0,
+      "minimum": 0,
       "title": "Duration Seconds",
       "type": "number"
     },
