@@ -787,16 +787,19 @@
           });
           const resData = await resp.json();
           if (!resp.ok) {
-            aiPreviewBox.textContent = `Blocked: ${resData.error || 'Invalid request'}`;
+            aiPreviewBox.innerHTML = `<span style="color:#b91c1c;">${escapeHtml(resData.error || 'AI edit failed')}</span>`;
             return;
           }
           pendingPreview = resData.preview_block;
           const addedEl = pendingPreview.elements[pendingPreview.elements.length - 1];
+          const previewPts = (addedEl?.key_points || []).map((p) => `<li>${escapeHtml(p)}</li>`).join('');
           aiPreviewBox.innerHTML = `
             <div><strong>Objective:</strong> ${escapeHtml(pendingPreview.learning_objective)}</div>
-            <div style="margin-top:4px;"><strong>Added/Updated:</strong> ${escapeHtml(addedEl?.objective || '')}</div>
+            <div style="margin-top:4px;"><strong>${escapeHtml(addedEl?.objective || 'Updated Explanation')}:</strong></div>
+            <ul class="kp-list">${previewPts}</ul>
             <div style="margin-top:4px;color:var(--ok);font-size:11px;">✓ ${escapeHtml(resData.guardrail_notes)}</div>
           `;
+          renderMathIn(aiPreviewBox);
           aiApplyBtn.style.display = 'inline-flex';
         };
         aiApplyBtn.onclick = async () => {

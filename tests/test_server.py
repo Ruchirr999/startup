@@ -248,3 +248,15 @@ def test_guarded_ai_block_edit_preserves_invariants_and_blocks_unsafe(server_ctx
     assert len(preview['elements']) == 2
     assert preview['elements'][1]['kind'] == 'explanation'
     assert preview['elements'][1]['evidence_ids'] == ['e1']
+
+
+def test_guarded_ai_edit_does_not_silently_fallback_when_llm_enabled(server_ctx, monkeypatch):
+    _, runs_dir = server_ctx
+    monkeypatch.delenv('GEMINI_API_KEY', raising=False)
+    live_handler = make_handler(runs_dir, JobManager(runs_dir), use_llm=True)
+    status, _, err = _dispatch(
+        live_handler, 'POST', '/api/runs/legacy-run-1/blocks/b1/ai-edit',
+        body={'instruction': 'Explain in more intuitive terms'},
+    )
+    assert status == 502
+    assert 'GEMINI_API_KEY' in err['error']

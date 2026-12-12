@@ -400,61 +400,68 @@ def guarded_rewrite_block(
     evidence_map = {e['id']: e for e in result.get('evidence', {}).get('evidence', [])}
     ev_slice = [evidence_map[eid] for eid in block.get('evidence_ids', []) if eid in evidence_map]
 
-    if use_llm and os.getenv('GEMINI_API_KEY'):
+    if not use_llm:
+        fallback_points = [e.get('statement', '') for e in ev_slice if e.get('statement')][:2]
+        fallback_reply = BlockRewriteReply(
+            learning_objective=block.get('learning_objective', ''),
+            elements=[],
+            appended_explanation=AppendedExplanation(
+                objective=f'Offline test preview ({instruction})',
+                key_points=fallback_points or ['Grounded in existing block evidence.'],
+            ),
+            guardrail_notes='Offline test mode: core facts, LaTeX, diagrams, and evidence links preserved.',
+        )
+        return {
+            'preview_block': _apply_guarded_rewrite(block, fallback_reply),
+            'guardrail_notes': fallback_reply.guardrail_notes,
+            'used_llm': False,
+        }
+
+    api_key = os.getenv('GEMINI_API_KEY')
+    if not api_key:
+        raise RuntimeError('GEMINI_API_KEY is not set in .env')
+
+    from google import genai
+    from google.genai import types
+
+    model = os.getenv('GEMINI_MODEL', 'gemini-3-flash-preview')
+    client = genai.Client(api_key=api_key)
+    try:
+        prompt = (
+            'You are a tutor editing a single lecture note block according to a user style/clarity request. '
+            'Write a genuinely helpful, clear explanation or analogy in appended_explanation (2-4 concrete bullet points) '
+            'or refine the tonality of existing elements to satisfy the user request.\n'
+            'STRICT GUARDRAILS:\n'
+            '1. Do NOT alter, contradict, or omit any core facts from the provided EVIDENCE.\n'
+            '2. Do NOT alter equations (latex), diagram references, or evidence IDs.\n'
+            '3. Keep learning_objective and existing element ids intact unless the user asked to rephrase them.\n\n'
+            f'USER INSTRUCTION: {instruction}\n\n'
+            f'CURRENT BLOCK:\n{json.dumps(block, ensure_ascii=False)}\n\n'
+            f'LINKED EVIDENCE:\n{json.dumps(ev_slice, ensure_ascii=False)}'
+        )
         try:
-            from google import genai
-            from google.genai import types
-
-            model = os.getenv('GEMINI_MODEL', 'gemini-3-flash-preview')
-            client = genai.Client(api_key=os.getenv('GEMINI_API_KEY'))
-            try:
-                prompt = (
-                    'You are editing a single lecture note block according to a user style/clarity instruction. '
-                    'STRICT GUARDRAILS:\n'
-                    '1. Do NOT alter, contradict, or omit any core facts from the provided EVIDENCE.\n'
-                    '2. Do NOT alter equations (latex), diagram references, or evidence IDs.\n'
-                    '3. You may adjust tonality/clarity of learning_objective and existing elements (matching each element id), '
-                    'or add an intuitive/analogy explanation in appended_explanation.\n\n'
-                    f'USER INSTRUCTION: {instruction}\n\n'
-                    f'CURRENT BLOCK:\n{json.dumps(block, ensure_ascii=False)}\n\n'
-                    f'LINKED EVIDENCE:\n{json.dumps(ev_slice, ensure_ascii=False)}'
-                )
-                resp = client.models.generate_content(
-                    model=model,
-                    contents=prompt,
-                    config=types.GenerateContentConfig(
-                        response_mime_type='application/json',
-                        response_json_schema=BlockRewriteReply.model_json_schema(),
-                        max_output_tokens=2048,
-                    ),
-                )
-                parsed = BlockRewriteReply.model_validate_json(resp.text)
-                preview = _apply_guarded_rewrite(block, parsed)
-                return {
-                    'preview_block': preview,
-                    'guardrail_notes': parsed.guardrail_notes or 'Core facts, LaTeX, diagrams, and evidence links preserved.',
-                    'used_llm': True,
-                }
-            finally:
-                client.close()
-        except Exception:
-            pass
-
-    fallback_points = [e.get('statement', '') for e in ev_slice if e.get('statement')][:2]
-    fallback_reply = BlockRewriteReply(
-        learning_objective=block.get('learning_objective', ''),
-        elements=[],
-        appended_explanation=AppendedExplanation(
-            objective=f'Added perspective ({instruction})',
-            key_points=fallback_points or ['Grounded in existing block evidence.'],
-        ),
-        guardrail_notes='Offline preview: core facts, LaTeX, diagrams, and evidence links preserved.',
-    )
-    return {
-        'preview_block': _apply_guarded_rewrite(block, fallback_reply),
-        'guardrail_notes': fallback_reply.guardrail_notes,
-        'used_llm': False,
-    }
+            resp = client.models.generate_content(
+                model=model,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_mime_type='application/json',
+                    response_json_schema=BlockRewriteReply.model_json_schema(),
+                    max_output_tokens=2048,
+                ),
+            )
+        except Exception as exc:
+            code = getattr(exc, 'code', None)
+            hint = ' Check GEMINI_MODEL in .env (e.g. gemini-2.5-flash) and restart the server.' if code == 429 else ''
+            raise RuntimeError(f'Gemini API error ({code or type(exc).__name__}) on model {model}.{hint}') from None
+        parsed = BlockRewriteReply.model_validate_json(resp.text)
+        preview = _apply_guarded_rewrite(block, parsed)
+        return {
+            'preview_block': preview,
+            'guardrail_notes': parsed.guardrail_notes or 'Core facts, LaTeX, diagrams, and evidence links preserved.',
+            'used_llm': True,
+        }
+    finally:
+        client.close()
 
 
 class JobManager:
@@ -701,6 +708,9 @@ def make_handler(runs_dir: Path, jobs: JobManager, use_llm: bool = True):
                     return
                 except LookupError as exc:
                     self._send_json(HTTPStatus.NOT_FOUND, {'error': str(exc)})
+                    return
+                except RuntimeError as exc:
+                    self._send_json(HTTPStatus.BAD_GATEWAY, {'error': str(exc)})
                     return
                 self._send_json(HTTPStatus.OK, out)
                 return
