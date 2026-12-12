@@ -503,6 +503,12 @@
     dialog::backdrop{background:#0b193b77}
     .block-header{touch-action:none}
     @media(pointer:coarse){.corner{opacity:1;width:20px;height:20px}}
+        #ink{position:absolute;inset:0;width:100%;height:100%;z-index:45;pointer-events:none}
+    #ink.drawing{pointer-events:auto;touch-action:none;cursor:crosshair}
+    #penTools:not([hidden]){display:flex;align-items:center;gap:6px}
+    #penTools select{padding:7px;border:1px solid var(--border);border-radius:6px}
+    #penTools input[type=range]{width:88px}
+    #penTools input[type=color]{width:34px;height:32px;border:none;background:none}
     </style>
 </head>
 <body>
@@ -575,6 +581,13 @@
       <button class="btn" id="hideSide">☰ Library</button><button class="btn" id="focusBoard">⛶ Focus</button>
       <button class="btn btn-primary" id="newNote">+ Note</button>
       <button class="btn" id="undoBoard">↶ Undo</button><button class="btn" id="redoBoard">↷ Redo</button>
+      <button id="draw" class="btn">✎ Draw</button>
+      <div id="penTools" hidden>
+        <select id="penType" aria-label="Drawing tool"><option value="pen">Pen</option><option value="marker">Highlighter</option><option value="erase">Stroke eraser</option></select>
+        <input aria-label="Ink color" type="color" id="inkColor" value="#3259d7">
+        <input aria-label="Line width" type="range" min="1" max="12" value="3" id="inkSize">
+        <button class="btn" id="clearInk">Clear ink</button>
+      </div>
       <span id="saveState" role="status"></span>
     </div>
     <dialog id="compose"><strong>Note editor</strong><input id="cardName" placeholder="Note title">
@@ -584,6 +597,7 @@
     <dialog id="viewer"><button class="btn" onclick="this.closest('dialog').close()">Close ✕</button><img id="largeImage" alt=""></dialog>
     <div class="canvas-wrap" id="canvasWrap">
       <div class="canvas-stage" id="canvasStage">
+        <svg id="ink" aria-label="Drawing layer"></svg>
         <div class="marquee" id="marquee"></div>
         <div class="empty-state" id="emptyState">Choose a lecture run on the left or click "+ New" to generate blocks.</div>
       </div>
@@ -654,6 +668,70 @@
         } catch (_) {}
       }
     }
+
+    const ink=$('ink');
+    function drawStroke(stroke){
+      const line=document.createElementNS('http://www.w3.org/2000/svg','polyline');
+      line.setAttribute('fill','none');
+      line.setAttribute('stroke',stroke.color);
+      line.setAttribute('stroke-width',stroke.width);
+      line.setAttribute('stroke-linecap','round');
+      line.setAttribute('stroke-linejoin','round');
+      line.setAttribute('opacity',stroke.tool==='marker'?'.32':'1');
+      line.setAttribute('points',stroke.points.join(' '));
+      line.dataset.stroke=stroke.id;
+      ink.append(line);
+      return line;
+    }
+    function redraw(){
+      ink.replaceChildren();
+      for(const s of state.currentData?.board?.ink||[])drawStroke(s);
+    }
+    $('draw').onclick=()=>{
+      const on=!ink.classList.contains('drawing');
+      ink.classList.toggle('drawing',on);
+      $('penTools').hidden=!on;
+      $('draw').textContent=on?'Done drawing':'✎ Draw';
+      if(on&&state.areaMode)$('areaModeBtn').click();
+    };
+    $('clearInk').onclick=()=>{if(confirm('Clear all handwriting on this board?'))saveBoard('clear')};
+    let stroke=null;
+    function sample(e){
+      const rect=ink.getBoundingClientRect();
+      return [Math.round((e.clientX-rect.left)/state.zoom*10)/10,Math.round((e.clientY-rect.top)/state.zoom*10)/10];
+    }
+    ink.onpointerdown=e=>{
+      if(!state.currentData||stroke||e.button!==0)return;
+      e.preventDefault();e.stopPropagation();
+      if($('penType').value==='erase'){
+        if(e.target.dataset.stroke){
+          const id=e.target.dataset.stroke;
+          e.target.remove();
+          saveBoard('erase',{id},false);
+        }
+        return;
+      }
+      ink.setPointerCapture(e.pointerId);
+      const point=sample(e);
+      const data={id:crypto.randomUUID(),color:$('inkColor').value,tool:$('penType').value,
+        width:Number($('inkSize').value)*($('penType').value==='marker'?4:1),points:[point,[point[0]+.01,point[1]]]};
+      stroke={pointer:e.pointerId,data,line:drawStroke(data),run:state.currentRunId};
+    };
+    ink.onpointermove=e=>{
+      if(stroke?.pointer!==e.pointerId)return;
+      const {data,line}=stroke;
+      const samples=e.getCoalescedEvents?.()||[];
+      for(const m of samples.length?samples:[e]){
+        if(data.points.length>=5999)break;
+        data.points.push(sample(m));
+      }
+      line.setAttribute('points',data.points.join(' '));
+    };
+    ink.onpointerup=ink.onpointercancel=ink.onlostpointercapture=e=>{
+      if(stroke?.pointer!==e.pointerId)return;
+      const saved=stroke;stroke=null;
+      if(saved.run===state.currentRunId)saveBoard('ink',{stroke:saved.data},false);
+    };
 
     let pending=Promise.resolve();
     function saveBoard(action,fields={},refresh=true){
@@ -934,6 +1012,7 @@
       if(state.currentRunId!==runId){state.history=[];$('answerDrawer').classList.remove('open');}
       state.currentRunId = runId;
       state.currentData = await res.json();
+      const row=state.runs.find(r=>r.run_id===runId);if(row)row.block_count=state.currentData.visible.length;
       state.selectedIds.clear();
       updateSelectionUI();
       renderSidebar();
@@ -948,6 +1027,7 @@
     }
 
     function renderCanvas() {
+      redraw();
       const stage = $('canvasStage');
       const data = state.currentData;
       stage.querySelectorAll('.block-card').forEach((n) => n.remove());
@@ -1205,7 +1285,7 @@
     const canvasWrap = $('canvasWrap');
     const marquee = $('marquee');
     canvasWrap.addEventListener('mousedown', (ev) => {
-      if (!state.areaMode || ev.target.closest('.block-card')) return;
+      if (ink.classList.contains('drawing') || !state.areaMode || ev.target.closest('.block-card')) return;
       const rect = $('canvasStage').getBoundingClientRect();
       const sx = (ev.clientX - rect.left) / state.zoom;
       const sy = (ev.clientY - rect.top) / state.zoom;
@@ -1403,7 +1483,7 @@
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'btn';
-        btn.textContent = 'Block #'+state.currentData.plan.blocks.find(b=>b.id===bid)?.order;
+        btn.textContent = 'Block #'+state.currentData.visible.find(b=>b.id===bid)?.order;
         btn.onclick = () => {
           const card = document.querySelector(`.block-card[data-block-id="${CSS.escape(bid)}"]`);
           if (card) {
