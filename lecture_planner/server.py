@@ -460,6 +460,7 @@ class JobManager:
 
 
 def make_handler(runs_dir: Path, jobs: JobManager, use_llm: bool = True):
+    proposals = {}
     class LectureHandler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
             return
@@ -600,6 +601,61 @@ def make_handler(runs_dir: Path, jobs: JobManager, use_llm: bool = True):
                     return
                 self._send_json(HTTPStatus.ACCEPTED, job)
                 return
+
+            if path == '/api/edit':
+                from .assistant import propose, commit_revision
+                from .provider import Gemini
+                run = _safe_run_dir(runs_dir,payload.get('run_id'))
+                if not run:
+                    return self._send_json(404,{'error':'Unknown run'})
+                try:
+                    def current():
+                        data = _read_result(run)
+                        rec = next(r for r in data['block_records'] if r['block_id']==payload['block_id'])
+                        if rec['revision']!=payload['expected_revision']:
+                            raise StaleRevision()
+                        return data,rec
+                    action = payload['action']
+                    if action=='preview':
+                        data,rec=current()
+                        prompt=payload['prompt'].strip()
+                        if not prompt or len(prompt)>8000:
+                            raise ValueError()
+                        if not use_llm or not os.getenv('GEMINI_API_KEY'):
+                            return self._send_json(503,{'error':'Configure Gemini to edit blocks.'})
+                        model=os.getenv('GEMINI_MODEL','gemini-3-flash-preview')
+                        client=Gemini(model)
+                        try:
+                            candidate=propose(data,rec,prompt,client)
+                        finally:
+                            client.close()
+                        token=str(uuid4())
+                        if len(proposals)>=100:
+                            proposals.pop(next(iter(proposals)),None)
+                        proposals[token]=(run,rec['block_id'],rec['revision'],candidate,prompt,model)
+                        return self._send_json(200,{'token':token,'block':candidate.model_dump(mode='json')})
+                    with _notebook_write_lock(run):
+                        data,rec=current()
+                        if action=='undo' and rec['revision']>1:
+                            candidate=NoteBlock.model_validate(rec['revisions'][-2]['content'])
+                            prompt=model=None
+                            original=json.loads((run/'result.json').read_text())
+                            existing={d['id'] for d in data['plan']['diagrams']}
+                            data['plan']['diagrams'].extend(d for d in original['plan']['diagrams'] if d['id'] not in existing)
+                        elif action=='apply':
+                            item=proposals.pop(payload['token'])
+                            if item[:3]!=(run,rec['block_id'],rec['revision']):
+                                raise StaleRevision()
+                            candidate,prompt,model=item[3:]
+                        else:
+                            raise ValueError()
+                        commit_revision(data,rec,candidate,prompt,model)
+                        save(run/'notebook.json',data)
+                    return self._send_json(200,{'ok':True})
+                except StaleRevision:
+                    return self._send_json(409,{'error':'Block changed. Refresh before editing.'})
+                except Exception:
+                    return self._send_json(422,{'error':'Could not complete this edit. Check the prompt and provider availability.'})
 
             if path == '/api/query':
                 run_id = payload.get('run_id', '')

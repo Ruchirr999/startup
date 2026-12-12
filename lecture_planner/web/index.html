@@ -728,6 +728,10 @@
             ${elementsHtml}
           </div>
           <div class="edit-inline">
+            <textarea class="instruction" placeholder="Ask AI to change only this block…" rows="2"></textarea>
+            <div><button class="btn preview">Preview AI edit</button> <button class="btn undo" ${rec.revision>1?'':'disabled'}>Undo</button></div>
+            <pre style="white-space:pre-wrap;max-height:240px;overflow:auto" class="preview-text"></pre>
+            <button hidden class="btn btn-primary apply">Apply preview</button>
             <input type="text" class="edit-title" value="${escapeHtml(b.title)}" />
             <textarea class="edit-obj" rows="2">${escapeHtml(b.learning_objective)}</textarea>
             <div class="row-inline" style="justify-content:flex-end;">
@@ -750,6 +754,33 @@
           ev.stopPropagation();
           editPanel.classList.toggle('open');
         };
+        const instruction = card.querySelector('.instruction');
+        const preview = card.querySelector('.preview-text');
+        const apply = card.querySelector('.apply');
+        let token;
+        instruction.oninput = () => { apply.hidden=true; preview.textContent=''; };
+        for (const action of ['preview','apply','undo']) {
+          const button=card.querySelector('.'+action);
+          button.onclick=async () => {
+            button.disabled=true;
+            const prompt=instruction.value;
+            try {
+              preview.textContent='Working…';
+              apply.hidden=true;
+              const res=await fetch('/api/edit',{method:'POST',headers:{'Content-Type':'application/json'},
+                body:JSON.stringify({run_id:runIdAtRender,block_id:rec.block_id,expected_revision:rec.revision,action,prompt,token})});
+              const answer=await res.json();
+              if (!res.ok) throw Error(answer.error);
+              if (action==='preview') {
+                if (prompt!==instruction.value) return;
+                token=answer.token;
+                preview.textContent=answer.block.elements.map(e=>[e.objective,e.body_markdown||e.key_points.join(' • '),e.latex].filter(Boolean).join('\n')).join('\n\n');
+                apply.hidden=false;
+              } else if(state.currentRunId===runIdAtRender) await openRun(runIdAtRender);
+            } catch(error) { preview.textContent=error.message; }
+            finally { button.disabled=false; }
+          };
+        }
         card.querySelector('.cancel-edit-btn').onclick = () => editPanel.classList.remove('open');
         card.querySelector('.save-edit-btn').onclick = async () => {
           const title = card.querySelector('.edit-title').value.trim();
