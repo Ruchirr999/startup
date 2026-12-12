@@ -470,6 +470,10 @@ class JobManager:
 
 
 def make_handler(runs_dir: Path, jobs: JobManager, use_llm: bool = True):
+    from .accounts import config, Account
+    settings=config()
+    managers={}
+    manager_lock=threading.Lock()
     proposals = {}
     class LectureHandler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
@@ -503,6 +507,27 @@ def make_handler(runs_dir: Path, jobs: JobManager, use_llm: bool = True):
                 self._send_json(HTTPStatus.FORBIDDEN, {'error':'Local same-origin access only'})
                 return False
             return True
+
+        def _session(self):
+            self.account=None
+            self.root=runs_dir
+            self.manager=jobs
+            if settings:
+                try:
+                    self.account=Account(settings,self.headers.get('Authorization',''))
+                    self.root=runs_dir.parent/'account-runs'/self.account.id
+                    with manager_lock:
+                        self.manager=managers.setdefault(self.account.id,JobManager(self.root))
+                except Exception:
+                    self._send_json(401,{'error':'Sign in required'})
+                    return False
+            return True
+
+        def _persist(self,folder,data):
+            if self.account:
+                self.account.persist(folder,data)
+            else:
+                save(folder/'notebook.json',data)
 
         def _read_json(self) -> dict | None:
             try:
@@ -541,23 +566,39 @@ def make_handler(runs_dir: Path, jobs: JobManager, use_llm: bool = True):
                 self._send_bytes(HTTPStatus.OK,mime,target.read_bytes())
                 return
 
+            if path=='/api/config':
+                return self._send_json(200,settings or {})
+            if not self._session():
+                return
+            if self.account and path=='/api/runs':
+                try:
+                    self.account.restore(self.root)
+                except Exception:
+                    return self._send_json(503,{'error':'Cloud restore failed. Check database migration.'})
             if path == '/api/runs':
-                self._send_json(HTTPStatus.OK, list_runs(runs_dir))
+                self._send_json(HTTPStatus.OK, list_runs(self.root))
                 return
 
             if path.startswith('/api/jobs/'):
                 job_id = unquote(path[len('/api/jobs/'):]).strip('/')
-                job = jobs.get(job_id)
+                job = self.manager.get(job_id)
                 if not job:
                     self._send_json(HTTPStatus.NOT_FOUND, {'error': 'Job not found'})
                     return
+                if self.account and job['status']=='completed':
+                    folder=self.root/job['run_id']
+                    try:
+                        if not (folder/'cloud-version.json').exists():
+                            self.account.persist(folder,_read_result(folder))
+                    except Exception:
+                        job.update(status='failed',error='Local result ready, cloud save failed. Retry after sign-in.')
                 self._send_json(HTTPStatus.OK, job)
                 return
 
             parts = [unquote(p) for p in path.strip('/').split('/') if p]
             if len(parts) == 3 and parts[0] == 'api' and parts[1] == 'runs':
                 run_id = parts[2]
-                run_dir = _safe_run_dir(runs_dir, run_id)
+                run_dir = _safe_run_dir(self.root, run_id)
                 if not run_dir or not (run_dir / 'result.json').is_file():
                     self._send_json(HTTPStatus.NOT_FOUND, {'error': 'Run not found'})
                     return
@@ -572,7 +613,7 @@ def make_handler(runs_dir: Path, jobs: JobManager, use_llm: bool = True):
 
             if len(parts) == 5 and parts[0] == 'api' and parts[1] == 'runs' and parts[3] == 'diagrams':
                 run_id, filename = parts[2], parts[4]
-                run_dir = _safe_run_dir(runs_dir, run_id)
+                run_dir = _safe_run_dir(self.root, run_id)
                 if not run_dir or not filename or Path(filename).name != filename or '..' in filename:
                     self._send_json(HTTPStatus.BAD_REQUEST, {'error': 'Invalid diagram path'})
                     return
@@ -594,7 +635,7 @@ def make_handler(runs_dir: Path, jobs: JobManager, use_llm: bool = True):
             self._send_json(HTTPStatus.NOT_FOUND, {'error': 'Not found'})
 
         def do_POST(self):
-            if not self._allowed_request():
+            if not self._allowed_request() or not self._session():
                 return
             parsed = urlparse(self.path)
             path = parsed.path
@@ -605,7 +646,7 @@ def make_handler(runs_dir: Path, jobs: JobManager, use_llm: bool = True):
 
             if path == '/api/runs':
                 try:
-                    job = jobs.start_run(payload)
+                    job = self.manager.start_run(payload)
                 except (ValueError, TypeError, AttributeError) as exc:
                     self._send_json(HTTPStatus.BAD_REQUEST, {'error': str(exc)})
                     return
@@ -615,7 +656,7 @@ def make_handler(runs_dir: Path, jobs: JobManager, use_llm: bool = True):
             if path == '/api/edit':
                 from .assistant import propose, commit_revision
                 from .provider import Gemini
-                run = _safe_run_dir(runs_dir,payload.get('run_id'))
+                run = _safe_run_dir(self.root,payload.get('run_id'))
                 if not run:
                     return self._send_json(404,{'error':'Unknown run'})
                 try:
@@ -660,7 +701,7 @@ def make_handler(runs_dir: Path, jobs: JobManager, use_llm: bool = True):
                         else:
                             raise ValueError()
                         commit_revision(data,rec,candidate,prompt,model)
-                        save(run/'notebook.json',data)
+                        self._persist(run,data)
                     return self._send_json(200,{'ok':True})
                 except StaleRevision:
                     return self._send_json(409,{'error':'Block changed. Refresh before editing.'})
@@ -688,7 +729,7 @@ def make_handler(runs_dir: Path, jobs: JobManager, use_llm: bool = True):
                 if not run_id or not query:
                     self._send_json(HTTPStatus.BAD_REQUEST, {'error': 'run_id and query are required'})
                     return
-                run_dir = _safe_run_dir(runs_dir, run_id)
+                run_dir = _safe_run_dir(self.root, run_id)
                 if not run_dir or not (run_dir / 'result.json').is_file():
                     self._send_json(HTTPStatus.NOT_FOUND, {'error': 'Run not found'})
                     return
@@ -712,7 +753,7 @@ def make_handler(runs_dir: Path, jobs: JobManager, use_llm: bool = True):
             self._send_json(HTTPStatus.NOT_FOUND, {'error': 'Not found'})
 
         def do_PATCH(self):
-            if not self._allowed_request():
+            if not self._allowed_request() or not self._session():
                 return
             parts = [unquote(p) for p in urlparse(self.path).path.strip('/').split('/') if p]
             payload = self._read_json()
@@ -722,7 +763,7 @@ def make_handler(runs_dir: Path, jobs: JobManager, use_llm: bool = True):
             if len(parts) not in (4,5) or parts[:2]!=['api','runs']:
                 self._send_json(HTTPStatus.NOT_FOUND, {'error':'Not found'})
                 return
-            run_dir = _safe_run_dir(runs_dir, parts[2])
+            run_dir = _safe_run_dir(self.root, parts[2])
             if not run_dir or not (run_dir/'result.json').is_file():
                 self._send_json(HTTPStatus.NOT_FOUND, {'error':'Run not found'})
                 return
@@ -747,15 +788,15 @@ def make_handler(runs_dir: Path, jobs: JobManager, use_llm: bool = True):
                     else:
                         self._send_json(HTTPStatus.NOT_FOUND, {'error':'Not found'})
                         return
-                    _atomic_write_json(run_dir/'notebook.json', result)
+                    self._persist(run_dir,result)
             except StaleRevision as exc:
                 self._send_json(HTTPStatus.CONFLICT, {'error':str(exc)})
                 return
             except KeyError:
                 self._send_json(HTTPStatus.NOT_FOUND, {'error':'Block or result not found'})
                 return
-            except (ValueError, TypeError):
-                self._send_json(HTTPStatus.BAD_REQUEST, {'error':'Invalid block or metadata update'})
+            except Exception:
+                self._send_json(HTTPStatus.CONFLICT, {'error':'Could not save. Refresh before retrying.'})
                 return
             self._send_json(HTTPStatus.OK, reply)
 

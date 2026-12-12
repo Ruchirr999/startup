@@ -455,6 +455,18 @@
     </style>
 </head>
 <body>
+  <dialog id="login" style="border:1px solid #ddd;border-radius:16px;width:360px;padding:26px">
+    <form id="authForm" style="display:grid;gap:14px">
+      <strong>Lecture Whiteboard</strong>
+      <input required type="email" autocomplete="email" id="email" placeholder="Email">
+      <input required type="password" minlength="8" id="password" placeholder="Password">
+      <button class="btn btn-primary" value="token?grant_type=password">Sign in</button>
+      <button class="btn" value="signup">Create account</button>
+      <button class="btn" type="button" id="google">Continue with Google</button>
+      <button class="btn" type="button" id="recover">Reset password</button>
+      <span id="loginMessage"></span>
+    </form>
+  </dialog>
   <aside class="sidebar">
     <div class="sidebar-header">
       <h1>Lecture Whiteboard</h1>
@@ -574,6 +586,7 @@
     async function loadRuns(selectRunId = null) {
       const res = await fetch('/api/runs');
       const data = await res.json();
+      if(!res.ok) throw Error(data.error || 'Could not load lecture list');
       state.runs = data.runs || [];
       state.notebooks = data.notebooks || {};
       renderSidebar();
@@ -884,6 +897,11 @@
         }
         stage.appendChild(card);
         renderMathIn(card); fit();
+        if(sessionStorage.getItem('session')) card.querySelectorAll('img').forEach(async img=>{
+          const r=await fetch(img.getAttribute('src'));
+          if(r.ok) img.src=URL.createObjectURL(await r.blob());
+          else img.replaceWith('Diagram available on the originating device.');
+        });
       });
       resizeCanvas();
     }
@@ -1136,7 +1154,66 @@
     };
 
     document.addEventListener('DOMContentLoaded', () => document.querySelectorAll('.block-card').forEach(renderMathIn));
-    loadRuns();
+    async function boot(){
+      const native=window.fetch.bind(window);
+      const cfg=await (await native('/api/config')).json();
+      if (!cfg.url) return loadRuns();
+      const auth=async (path,body,token)=>{
+        const r=await native(cfg.url+'/auth/v1/'+path,{method:path==='user'?'PUT':'POST',
+          headers:{apikey:cfg.key,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},
+          body:JSON.stringify(body)});
+        if(!r.ok) throw Error('Authentication failed. Check your account and try again.');
+        return r.status===204?{}:r.json();
+      };
+      const params=new URLSearchParams(location.hash.slice(1));
+      if(params.has('access_token')){
+        history.replaceState(null,'',location.pathname);
+        if(params.get('type')==='recovery'){
+          const password=prompt('Enter your new password');
+          if(password) await auth('user',{password},params.get('access_token'));
+        }
+        sessionStorage.setItem('session',JSON.stringify(Object.fromEntries(params)));
+      }
+      let session=JSON.parse(sessionStorage.getItem('session')||'null');
+      if(!session?.access_token){
+        $('login').showModal();
+        $('login').oncancel=e=>e.preventDefault();
+        $('authForm').onsubmit=async e=>{
+          e.preventDefault();
+          try {
+            const r=await auth(e.submitter.value,{email:$('email').value,password:$('password').value});
+            if(!r.access_token){$('loginMessage').textContent='Check your email to confirm.';return;}
+            sessionStorage.setItem('session',JSON.stringify(r));location.reload();
+          }catch(err){$('loginMessage').textContent=err.message}
+        };
+        $('google').onclick=()=>location.assign(cfg.url+'/auth/v1/authorize?provider=google&redirect_to='+encodeURIComponent(location.origin));
+        $('recover').onclick=async()=>{
+          try{await auth('recover?redirect_to='+encodeURIComponent(location.origin),{email:$('email').value});
+          $('loginMessage').textContent='Check your email for a reset link.'}catch(err){$('loginMessage').textContent=err.message}
+        };
+        return;
+      }
+      const logout=document.createElement('button');logout.className='btn';logout.textContent='Sign out';
+      logout.onclick=async()=>{sessionStorage.removeItem('session');try{await auth('logout',{},session.access_token)}finally{location.reload()}};
+      $('sidebarTree').before(logout);
+      let refreshing;
+      window.fetch=async(url,opts={})=>{
+        if(!String(url).startsWith('/api/')) return native(url,opts);
+        const send=()=>native(url,{...opts,headers:{...opts.headers,Authorization:'Bearer '+session.access_token}});
+        let r=await send();
+        if(r.status===401){
+          try{
+            refreshing??=auth('token?grant_type=refresh_token',{refresh_token:session.refresh_token});
+            session=await refreshing;sessionStorage.setItem('session',JSON.stringify(session));
+            r=await send();
+          }catch{sessionStorage.removeItem('session');location.reload()}
+          finally{refreshing=null}
+        }
+        return r;
+      };
+      await loadRuns();
+    }
+    boot().catch(err=>{$('sidebarTree').textContent=err.message});
   </script>
 </body>
 </html>
