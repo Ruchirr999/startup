@@ -534,7 +534,7 @@
       selectedIds: new Set(),
       zoom: 1,
       areaMode: false,
-      activeJobId: null,
+      activeJobId: null, history: [],
     };
 
     const $ = (id) => document.getElementById(id);
@@ -622,6 +622,7 @@
     async function openRun(runId) {
       const res = await fetch(`/api/runs/${encodeURIComponent(runId)}`);
       if (!res.ok) return;
+      if(state.currentRunId!==runId){state.history=[];$('answerDrawer').classList.remove('open');}
       state.currentRunId = runId;
       state.currentData = await res.json();
       state.selectedIds.clear();
@@ -1062,27 +1063,54 @@
       if (!state.currentRunId) return;
       const query = $('queryInput').value.trim();
       if (!query) return;
+      const askingRun=state.currentRunId;
       const res = await fetch('/api/query', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           run_id: state.currentRunId,
           query,
-          selected_block_ids: Array.from(state.selectedIds),
+          history:state.history.slice(-4), selected_block_ids: Array.from(state.selectedIds),
           mode: $('queryMode').value,
         }),
       });
       const data = await res.json();
+      if(askingRun!==state.currentRunId) return;
+      state.history.push([query,data.answer]);
       $('answerDrawer').classList.add('open');
       $('answerText').textContent = data.answer || data.error || '';
       const chips = $('answerChips');
       chips.innerHTML = '';
+      const output=$('answerText');
+      if(data.sections) output.replaceChildren();
+      for(const part of data.sections||[]){
+        const h=document.createElement('strong');
+        h.textContent=(part.supplementary?'Supplementary · ':'')+part.heading;
+        output.append(h);
+        const ul=document.createElement('ul');
+        for(const text of part.points){
+          const li=document.createElement('li'); li.textContent=text; ul.append(li);
+        }
+        output.append(ul);
+        for(const ref of part.refs){
+          const btn=document.createElement('button');btn.className='btn';
+          btn.textContent='Block #'+ref.number+' · '+ref.title;
+          btn.onclick=()=>Array.from(document.querySelectorAll('.block-card')).find(c=>c.dataset.blockId===ref.id)?.scrollIntoView({behavior:'smooth',block:'center',inline:'center'});
+          output.append(btn);
+          if(ref.url){
+            const a=document.createElement('a');a.href=ref.url;a.target='_blank';a.rel='noopener';
+            a.className='ts-link';a.textContent=formatTime(ref.seconds);output.append(a);
+          }
+        }
+        output.append(document.createElement('hr'));
+      }
+      renderMathIn(output);
 
       for (const bid of data.matched_block_ids || []) {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'btn';
-        btn.textContent = `Jump to ${bid}`;
+        btn.textContent = 'Block #'+state.currentData.plan.blocks.find(b=>b.id===bid)?.order;
         btn.onclick = () => {
           const card = document.querySelector(`.block-card[data-block-id="${CSS.escape(bid)}"]`);
           if (card) {
