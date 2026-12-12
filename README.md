@@ -2,7 +2,7 @@
 
 Python backend: public prerecorded YouTube lecture → source-grounded evidence → authored academic note blocks → merged source audit and bounded recovery → equations, editable diagrams and revision-ready block records.
 
-Read [Phase 1 plan and acceptance criteria](docs/phase1.md) and [the v2 contract](docs/architecture.md). No frontend, public server or multi-user storage is included.
+Read [Phase 1 plan and acceptance criteria](docs/phase1.md) and [the v2 contract](docs/architecture.md). Includes a local-only whiteboard UI; no public server or multi-user storage is included.
 
 ## Setup
 
@@ -47,3 +47,13 @@ Block UUIDs remain stable on resume. Immutable revisions enable future prompt-dr
 ```
 
 The benchmark is dry-run by default. All real results require source review; automated tests use mock providers and do not establish live reliability. Treat generated content as untrusted when rendering Markdown; sanitize HTML and external URLs in the future frontend.
+
+## Local whiteboard UI (Gemini layout, ChatGPT pipeline)
+
+```sh
+python -m lecture_planner.server
+```
+
+Open http://127.0.0.1:8765. Use **+ New → Demo → Generate Blocks** to test without consuming API quota, or paste a public lecture URL for live generation with your configured Gemini key. The original sidebar, whiteboard, source links, diagram cards, drag/selection/zoom and bottom Q&A are retained. KaTeX comes from the locally installed locked dependency; run `npm ci --prefix math_renderer --ignore-scripts` if necessary.
+
+Run progress and resumable failures are shown in the UI. Manual title/objective edits append revisions; canvas movement does not change content revisions. Notebook changes are saved separately in `runs/<id>/notebook.json`; generated `result.json` remains unmodified. Legacy runs are imported at revision 1 with their existing UUID/placement where available. Prompt-driven block changes remain a future UI feature; the validated proposal/apply backend remains available. The server is localhost-only, not a production multi-user service. Use `--no-llm` to disable Gemini Q&A.

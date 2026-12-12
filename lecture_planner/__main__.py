@@ -4,7 +4,7 @@ import json
 import os
 import sys
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 from dotenv import load_dotenv
 from .models import LectureEvidence, BlockPlan, Audit
 from .runtime import RunStore, PIPELINE_VERSION, SCHEMA_VERSION
@@ -20,6 +20,7 @@ def main():
     parser.add_argument("--language")
     parser.add_argument("--output", type=Path, default=Path("runs"))
     parser.add_argument("--resume", type=Path)
+    parser.add_argument("--run-id", help="Explicit UUID for a new run (used by local server)")
     parser.add_argument("--duration", type=float, help="Manually verified video duration in seconds")
     parser.add_argument("--segment-seconds", type=int)
     parser.add_argument("--overlap", type=int)
@@ -31,6 +32,11 @@ def main():
     parser.add_argument("--demo", action="store_true")
     args = parser.parse_args()
     try:
+        if args.run_id and args.resume:
+            raise ValueError("--run-id cannot be combined with --resume")
+        new_run = args.output/str(UUID(args.run_id)) if args.run_id else None
+        if new_run and new_run.exists():
+            raise ValueError("Run ID already exists; use --resume")
         old = json.loads((args.resume/"manifest.json").read_text())["config"] if args.resume else {}
         if old and old.get("pipeline_version") != PIPELINE_VERSION:
             raise ValueError("Legacy run cannot resume under the new checkpoint contract; start a new run")
@@ -46,7 +52,7 @@ def main():
         language = setting("language", "English")
         notebook_id, chapter_id = setting("notebook_id"), setting("chapter_id")
         if demo:
-            run = args.resume or args.output/str(uuid4())
+            run = args.resume or new_run or args.output/str(uuid4())
             config = {"schema_version": SCHEMA_VERSION, "pipeline_version": PIPELINE_VERSION, "url": url,
                       "video_id": vid, "model": model, "language": language, "demo": True,
                       "notebook_id": notebook_id, "chapter_id": chapter_id}
@@ -66,7 +72,7 @@ def main():
         if duration is None or duration <= 0:
             raise ValueError("Could not determine duration; supply --duration SECONDS (verified).")
         return run_segmented(url, duration, model=model, language=language, output=args.output,
-                             resume=args.resume, segment_seconds=setting("segment_seconds", 360),
+                             resume=args.resume or new_run, segment_seconds=setting("segment_seconds", 360),
                              overlap=setting("overlap", 15), workers=args.workers,
                              max_repairs=setting("max_repairs", 3), notebook_id=notebook_id,
                              chapter_id=chapter_id, prior_audit=args.prior_audit)
