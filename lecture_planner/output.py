@@ -13,6 +13,9 @@ class DiagramAssets(Record):
     assets: list[dict]
 
 class RunResult(Record):
+    board: dict = Field(default_factory=dict)
+    history: dict = Field(default_factory=dict)
+    board_version: int = 0
     schema_version: Literal["2.0"]
     status: Literal["demo", "needs_review", "draft_ready_for_human_review"]
     source: dict

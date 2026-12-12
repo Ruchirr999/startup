@@ -174,7 +174,7 @@ class StaleRevision(ValueError):
     pass
 
 
-from . import library
+from . import library, board
 
 def list_runs(runs_dir: Path, mutation=None) -> dict:
     runs = []
@@ -206,7 +206,7 @@ def list_runs(runs_dir: Path, mutation=None) -> dict:
             'pipeline_status': _manifest_status(entry).get('status'),
             'model': source.get('model', ''),
             'duration_seconds': evidence.get('duration_seconds', 0),
-            'block_count': len(plan.get('blocks', [])),
+            'block_count': len(board.visible(data)),
             'diagram_count': len(plan.get('diagrams', [])),
             'notebook_id': notebook_id,
             'chapter_id': chapter_id,
@@ -248,8 +248,7 @@ def answer_query(
     mode: str = 'ask',
     use_llm: bool = True, history=None,
 ) -> dict:
-    result = _normalize_result(result, run_id)
-    blocks = result.get('plan', {}).get('blocks', [])
+    blocks = board.visible(result)
     records = result.get('block_records', [])
     evidence_list = result.get('evidence', {}).get('evidence', [])
     evidence_map = {e['id']: e for e in evidence_list}
@@ -274,7 +273,7 @@ def answer_query(
     for b in blocks:
         rec = rec_by_local.get(b['id'], {})
         haystack = ' '.join([
-            rec.get('search_text', ''),
+            ' '.join(e.get('body_markdown') or ' '.join(e.get('key_points',[])) for e in b['elements']),
             b.get('title', ''),
             b.get('learning_objective', ''),
             ' '.join(evidence_map.get(eid, {}).get('statement', '') for eid in b.get('evidence_ids', [])),
@@ -316,8 +315,9 @@ def answer_query(
             b=block_by_local[bid]
             times=_block_timestamps(b,evidence_map)
             sec=int(times[0]) if times else None
-            refs.append(dict(id=bid,number=b['order'],title=b['title'],seconds=sec,
-                url=f'{source_url}&t={sec}' if sec is not None and source_url else None))
+            link=b.get('source_url',source_url)
+            refs.append(dict(origin=b.get('origin'),id=bid,number=b['order'],title=b['title'],seconds=sec,
+                url=f'{link}&t={sec}' if sec is not None and link else None))
         return dict(heading=heading,points=points,refs=refs,supplementary=supplementary)
     allowed={b['id'] for b in context}
     if use_llm and os.getenv('GEMINI_API_KEY'):
@@ -351,6 +351,9 @@ def answer_query(
         finally:
             if client: client.close()
     context_blocks=[b for b in matched_blocks if b['id'] in allowed]
+    if any('origin' in b for b in blocks):
+        entries=[section(b['title'],[b['learning_objective']],[b['id']]) for b in context_blocks] if scored else []
+        return dict(mode=mode,used_llm=False,answer='Local notebook search',sections=entries or [section('No matches',[],[])])
     if mode=='locate':
         return dict(mode=mode,used_llm=False,answer='Local search results' if scored else 'No matching blocks',
             matched_block_ids=[b['id'] for b in context_blocks] if scored else [],
@@ -606,6 +609,8 @@ def make_handler(runs_dir: Path, jobs: JobManager, use_llm: bool = True):
                 except (OSError, ValueError, KeyError, TypeError):
                     self._send_json(HTTPStatus.UNPROCESSABLE_ENTITY, {'error':'Invalid saved run'})
                     return
+                result['visible']=board.visible(result)
+                result.pop('history',None)
                 result['pipeline_status'] = _manifest_status(run_dir).get('status')
                 self._send_json(HTTPStatus.OK, result)
                 return
@@ -642,6 +647,25 @@ def make_handler(runs_dir: Path, jobs: JobManager, use_llm: bool = True):
             if payload is None:
                 self._send_json(HTTPStatus.BAD_REQUEST, {'error': 'Invalid JSON body'})
                 return
+
+            if path == '/api/board':
+                from copy import deepcopy
+                folder=_safe_run_dir(self.root,payload.get('run_id'))
+                if not folder:
+                    return self._send_json(404,{'error':'Lecture unavailable'})
+                try:
+                    with _notebook_write_lock(folder):
+                        data=_read_result(folder)
+                        if payload['version']!=data.get('board_version',0):
+                            return self._send_json(409,{'error':'Board changed. Reload before editing.'})
+                        old=deepcopy(board.snapshot(data))
+                        board.change(data,payload)
+                        if payload['action'] not in ('undo','redo'):
+                            board.remember(data,old)
+                        self._persist(folder,data)
+                        return self._send_json(200,{'version':data['board_version']})
+                except (KeyError,IndexError,ValueError,TypeError,AttributeError):
+                    return self._send_json(400,{'error':'Action unavailable or nothing to undo/redo.'})
 
             if path == '/api/library':
                 self.root.mkdir(parents=True,exist_ok=True)
@@ -711,6 +735,7 @@ def make_handler(runs_dir: Path, jobs: JobManager, use_llm: bool = True):
                         else:
                             raise ValueError()
                         commit_revision(data,rec,candidate,prompt,model)
+                        board.remember(data,board.snapshot(_read_result(run)))
                         self._persist(run,data)
                     return self._send_json(200,{'ok':True})
                 except StaleRevision:
@@ -748,6 +773,31 @@ def make_handler(runs_dir: Path, jobs: JobManager, use_llm: bool = True):
                 except (OSError, ValueError, KeyError, TypeError):
                     self._send_json(HTTPStatus.UNPROCESSABLE_ENTITY, {'error':'Invalid saved run'})
                     return
+                if payload.get('scope')=='notebook':
+                    listing=list_runs(self.root)['runs']
+                    active=next((x for x in listing if x['run_id']==run_id),None)
+                    if not active:
+                        return self._send_json(404,{'error':'Lecture unavailable'})
+                    combined=[]
+                    observations=[]
+                    for row in listing:
+                        if row['notebook_id']!=active['notebook_id']: continue
+                        folder=_safe_run_dir(self.root,row['run_id'])
+                        if not folder: continue
+                        lecture=_read_result(folder)
+                        for b in board.visible(lecture):
+                            b['origin']=[row['run_id'],b['id'],row['title'],row['chapter_id']]
+                            b['id']=row['run_id']+'::'+b['id']
+                            b['title']=row['chapter_id']+' / '+row['title']+' — '+b['title']
+                            b['source_url']=lecture['source']['url']
+                            prefix=row['run_id']+'::'
+                            b['evidence_ids']=[prefix+i for i in b['evidence_ids']]
+                            for el in b['elements']:
+                                el['evidence_ids']=[prefix+i for i in el['evidence_ids']]
+                            combined.append(b)
+                        observations.extend({**e,'id':row['run_id']+'::'+e['id']} for e in lecture['evidence']['evidence'])
+                    result={'plan':{'blocks':combined},'evidence':{'evidence':observations},'block_records':[]}
+                    selected=[]
                 reply = answer_query(
                     result,
                     run_id,
@@ -798,6 +848,7 @@ def make_handler(runs_dir: Path, jobs: JobManager, use_llm: bool = True):
                     else:
                         self._send_json(HTTPStatus.NOT_FOUND, {'error':'Not found'})
                         return
+                    board.remember(result,board.snapshot(_read_result(run_dir)))
                     self._persist(run_dir,result)
             except StaleRevision as exc:
                 self._send_json(HTTPStatus.CONFLICT, {'error':str(exc)})
