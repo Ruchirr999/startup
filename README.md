@@ -69,3 +69,13 @@ Use Edit on a card to request and preview an element change. Apply saves an expl
 ### Sidebar library
 
 Create empty notebooks and chapters with the plus buttons. Use each item's ••• menu to rename, move or send to Trash. Search matches notebook, chapter or lecture names. Restore a deleted group with its contents from Trash. Restoring to an existing path combines its contents with the current folder. The versioned library.json index is local to the runs directory (separate for each signed-in user). Sidebar changes do not rewrite lecture sources, remove files, revoke direct run access, or sync to other devices. Back up the entire runs directory including this index.
+
+### Whiteboard tools
+
+Open a lecture and choose + Note or Write. The editor supports a Markdown subset (headings, bullets, bold, italics, highlights and dollar-delimited LaTeX) with a live preview. Duplicates and personal cards are separate from source evidence. The original AI Edit control remains for generated cards. Delete hides the card on the board. Undo/Redo restores up to 30 board actions, including moves, grid arrangement, text and drawings. Use Cmd/Ctrl+Z or Cmd/Ctrl+Shift+Z outside the editor. Library operations use Trash separately.
+
+Drag a sidebar lecture onto a chapter, or drop on a notebook for its General chapter. The Move menu also works without a mouse. Click a diagram for a viewport-sized preview. Library hides the sidebar. Focus leaves just the board and tool strip. Press Escape or Focus to exit.
+
+Draw captures pen, mouse or touch pointer input on a transparent SVG overlay. Choose pen, marker, color, width or stroke eraser. Exit drawing to pan, select or move objects. Ink is anchored to the whiteboard, not attached to cards. Board saves include ink and recent undo snapshots and can grow large on heavily annotated lectures. Ask notebook searches visible cards across the current sidebar notebook and links back to the originating lecture. The local fallback is keyword-based.
+
+The server remains loopback-only. iPad access requires a trusted HTTPS deployment or private authenticated tunnel with appropriate origin handling. Do not expose the development server directly to the public network. Physical stylus behavior has not been verified.

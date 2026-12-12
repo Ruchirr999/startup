@@ -834,6 +834,21 @@
   },
   "additionalProperties": false,
   "properties": {
+    "board": {
+      "additionalProperties": true,
+      "title": "Board",
+      "type": "object"
+    },
+    "history": {
+      "additionalProperties": true,
+      "title": "History",
+      "type": "object"
+    },
+    "board_version": {
+      "default": 0,
+      "title": "Board Version",
+      "type": "integer"
+    },
     "schema_version": {
       "const": "2.0",
       "title": "Schema Version",

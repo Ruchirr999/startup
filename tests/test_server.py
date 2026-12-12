@@ -416,3 +416,49 @@ def test_library_conflicts(server_ctx):
     assert create(0,'Math')==200
     assert create(0,'Other')==409
     assert create(1,'Math')==409
+
+
+def test_board_history_and_annotations(server_ctx):
+    handler,root=server_ctx
+    rid='legacy-run-1'
+    path='/api/runs/'+rid
+    def read():
+        return _dispatch(handler,'GET',path)[2]
+    def do(action,**fields):
+        version=read().get('board_version',0)
+        code,_,reply=_dispatch(handler,'POST','/api/board',dict(action=action,run_id=rid,version=version,**fields))
+        assert code==200,reply
+        return read()
+    source=(root/rid/'result.json').read_bytes()
+    bounds=dict(x=400,y=100,width=460,height=300)
+    a=do('add',title='My note',body='**Bold** and $x$',bounds=bounds)
+    assert len(a['visible'])==2
+    card=a['visible'][1]
+    do('write',id=card['id'],title='New',values={'body':'Edited'})
+    b=do('copy',id=card['id'],bounds=bounds)
+    assert b['visible'][-1]['elements'][0]['body_markdown']=='Edited'
+    assert b['visible'][-1]['id']!=card['id']
+    assert len(do('delete',id='b1')['visible'])==2
+    assert len(do('undo')['visible'])==3
+    assert len(do('redo')['visible'])==2
+    do('undo')
+    assert do('write',id='b1',values={'el1':'Edited diagram'})['block_records'][0]['revision']==2
+    stroke=dict(id='s1',width=3,color='#009988',tool='pen',points=[[20,30],[50,65]])
+    assert do('ink',stroke=stroke)['board']['ink']==[stroke]
+    assert do('erase',id='s1')['board']['ink']==[]
+    assert do('undo')['board']['ink']==[stroke]
+    assert do('clear')['board']['ink']==[]
+    assert do('grid')['block_records'][0]['canvas_bounds']['x']==40
+    assert do('undo')['block_records'][0]['canvas_bounds']['x']==0
+    assert source==(root/rid/'result.json').read_bytes()
+    assert _dispatch(handler,'POST','/api/board',dict(action='clear',run_id=rid,version=0))[0]==409
+
+
+def test_notebook_search_scope(server_ctx):
+    handler,root=server_ctx
+    import shutil
+    for rid in ('same','other'):
+        shutil.copytree(root/'legacy-run-1',root/rid)
+    _dispatch(handler,'PATCH','/api/runs/other/metadata',{'notebook_id':'Other','chapter_id':'Test'})
+    _,_,data=_dispatch(handler,'POST','/api/query',dict(run_id='legacy-run-1',query='power rule',scope='notebook'))
+    assert {x['refs'][0]['origin'][0] for x in data['sections']}=={'same','legacy-run-1'}

@@ -701,7 +701,7 @@
       return [Math.round((e.clientX-rect.left)/state.zoom*10)/10,Math.round((e.clientY-rect.top)/state.zoom*10)/10];
     }
     ink.onpointerdown=e=>{
-      if(!state.currentData||stroke||e.button!==0)return;
+      if(!state.currentData||stroke||e.button!==0||!e.isPrimary)return;
       e.preventDefault();e.stopPropagation();
       if($('penType').value==='erase'){
         if(e.target.dataset.stroke){
@@ -762,9 +762,9 @@
       return {x:Math.round((wrap.scrollLeft+55)/state.zoom),y:Math.round((wrap.scrollTop+65)/state.zoom),width:460,height:320};
     }
     function rich(text){
-      return escapeHtml(text).replace(/^## (.+)$/gm,'<strong style="font-size:1.25em">$1</strong>')
+      return escapeHtml(text).split(/(\$\$[\s\S]*?\$\$|\$[^$\n]+\$)/g).map((v,i)=>i%2?v:v.replace(/^## (.+)$/gm,'<strong style="font-size:1.25em">$1</strong>')
         .replace(/^[-*] /gm,'• ').replace(/\*\*(.+?)\*\*/g,'<b>$1</b>')
-        .replace(/==(.+?)==/g,'<mark>$1</mark>').replace(/\*([^*\n]+)\*/g,'<i>$1</i>');
+        .replace(/==(.+?)==/g,'<mark>$1</mark>').replace(/\*([^*\n]+)\*/g,'<i>$1</i>')).join('');
     }
     function compose(block){
       const panel=$('compose'), inputs=$('fields');

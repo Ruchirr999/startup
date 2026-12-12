@@ -23,10 +23,6 @@ def visible(data):
         if b['id'] in hidden:
             continue
         b=deepcopy(b)
-        for el in b['elements']:
-            override=board.get('text',{}).get(b['id'],{}).get(el['id'])
-            if override is not None:
-                el.update(body_markdown=override,latex=None,key_points=[override])
         rows.append(b)
     return rows
 
@@ -82,9 +78,24 @@ def change(data,p):
         values=p['values']
         if set(values)!={e['id'] for e in b['elements']} or any(not isinstance(v,str) for v in values.values()):
             raise ValueError()
-        board.setdefault('text',{})[target]=values
         if target in {c['id'] for c in cards}:
-            next(c for c in cards if c['id']==target)['title']=p['title'].strip() or 'Note'
+            card=next(c for c in cards if c['id']==target)
+            card['title']=p['title'].strip() or 'Note'
+            for el in card['elements']:
+                el.update(body_markdown=values[el['id']],key_points=[values[el['id']]],latex=None)
+        else:
+            from .assistant import commit_revision
+            from .models import NoteBlock
+            rec=next(r for r in data['block_records'] if r['local_id']==target)
+            for el in b['elements']:
+                text=values[el['id']]
+                latex=el.get('latex')
+                if latex and text.endswith('$$'+latex+'$$'):
+                    text=text[:-(len(latex)+4)].rstrip()
+                elif latex:
+                    el['latex']=None
+                el.update(body_markdown=text,key_points=[text])
+            commit_revision(data,rec,NoteBlock.model_validate(b),None,None)
     elif action in ('layout','grid'):
         for i,b in enumerate(rows):
             if action=='layout' and b['id']!=target: continue
