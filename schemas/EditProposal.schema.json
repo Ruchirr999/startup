@@ -1,0 +1,247 @@
+{
+  "$defs": {
+    "BlockRevision": {
+      "additionalProperties": false,
+      "properties": {
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "parent_revision": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Parent Revision"
+        },
+        "edit_source": {
+          "enum": [
+            "ai_generated",
+            "user_prompt",
+            "manual"
+          ],
+          "title": "Edit Source",
+          "type": "string"
+        },
+        "prompt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Prompt"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Model"
+        },
+        "content_hash": {
+          "title": "Content Hash",
+          "type": "string"
+        },
+        "content": {
+          "$ref": "#/$defs/NoteBlock"
+        }
+      },
+      "required": [
+        "revision",
+        "parent_revision",
+        "edit_source",
+        "prompt",
+        "model",
+        "content_hash",
+        "content"
+      ],
+      "title": "BlockRevision",
+      "type": "object"
+    },
+    "ContentElement": {
+      "additionalProperties": false,
+      "properties": {
+        "latex": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Latex"
+        },
+        "body_markdown": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Body Markdown"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "explanation",
+            "equation",
+            "derivation",
+            "example",
+            "diagram",
+            "comparison",
+            "caveat"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "objective": {
+          "title": "Objective",
+          "type": "string"
+        },
+        "key_points": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Key Points",
+          "type": "array"
+        },
+        "evidence_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Evidence Ids",
+          "type": "array"
+        },
+        "diagram_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Diagram Id"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "objective",
+        "key_points",
+        "evidence_ids",
+        "diagram_id"
+      ],
+      "title": "ContentElement",
+      "type": "object"
+    },
+    "NoteBlock": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "order": {
+          "minimum": 1,
+          "title": "Order",
+          "type": "integer"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "learning_objective": {
+          "title": "Learning Objective",
+          "type": "string"
+        },
+        "topic_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Topic Ids",
+          "type": "array"
+        },
+        "evidence_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Evidence Ids",
+          "type": "array"
+        },
+        "prerequisite_block_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Prerequisite Block Ids",
+          "type": "array"
+        },
+        "elements": {
+          "items": {
+            "$ref": "#/$defs/ContentElement"
+          },
+          "minItems": 1,
+          "title": "Elements",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "order",
+        "title",
+        "learning_objective",
+        "topic_ids",
+        "evidence_ids",
+        "prerequisite_block_ids",
+        "elements"
+      ],
+      "title": "NoteBlock",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "block_id": {
+      "title": "Block Id",
+      "type": "string"
+    },
+    "expected_revision": {
+      "title": "Expected Revision",
+      "type": "integer"
+    },
+    "revision": {
+      "$ref": "#/$defs/BlockRevision"
+    }
+  },
+  "required": [
+    "block_id",
+    "expected_revision",
+    "revision"
+  ],
+  "title": "EditProposal",
+  "type": "object"
+}

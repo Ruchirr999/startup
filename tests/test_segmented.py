@@ -52,8 +52,8 @@ def test_merge_deduplicates_overlapping_boundary_blocks():
     ev, plan = merge([(e1_loc, p1), (e2_loc, p2)])
     assert len(plan.blocks) == 1
     assert len(plan.diagrams) == 1
-    assert len(plan.excluded_evidence) == 1
-    assert 'Duplicate boundary coverage' in plan.excluded_evidence[0].reason
+    assert not plan.excluded_evidence
+    assert set(plan.blocks[0].evidence_ids) == {e.id for e in ev.evidence}
     validate_plan(ev, plan)
 
 

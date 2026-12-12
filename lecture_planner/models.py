@@ -3,7 +3,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 class Record(BaseModel):
-    model_config = ConfigDict(extra='forbid')
+    model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
 
 class Span(Record):
     start_seconds: float = Field(ge=0)
@@ -69,6 +69,7 @@ class Diagram(Record):
 
 class ContentElement(Record):
     latex: str | None = None
+    body_markdown: str | None = None
     id: str
     kind: Literal['explanation', 'equation', 'derivation', 'example', 'diagram', 'comparison', 'caveat']
     objective: str
@@ -105,3 +106,12 @@ class AuditIssue(Record):
 class Audit(Record):
     issues: list[AuditIssue]
     coverage_assessment: str
+
+class RecoveryDecision(Record):
+    issue_id: str
+    disposition: Literal['resolved', 'unresolved']
+    reason: str = Field(min_length=1)
+
+class RecoveryAudit(Record):
+    decisions: list[RecoveryDecision]
+    audit: Audit

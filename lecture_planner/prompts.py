@@ -15,15 +15,14 @@ Record uncertain readings and any unexamined regions explicitly. Never infer suc
 video access from the title. If the video is inaccessible, report failure rather than invent.
 Report the actual observed duration. Output explanations in the requested language.'''
 
-PLAN = '''Plan an organized academic notebook from the supplied evidence. This is a block
-blueprint, not a short summary or final prose document. Each block has one coherent learning
+PLAN = '''Plan an organized academic notebook from the supplied evidence. Produce coherent, readable academic notes, not a short summary. Each block has one coherent learning
 objective and can contain several explanation/equation/diagram/example elements.
 Choose block count based on conceptual coherence: avoid giant catch-all blocks and tiny
 sentence blocks. Preserve all substantive content, derivation steps and worked examples.
 Assign every evidence item to content elements or explicitly exclude it with a defensible
 reason (only repetition/noninstructional content). Never silently drop substantive material.
 Use b1... block IDs, d1... diagram IDs; consecutive order starting at 1. Prerequisites must
-refer to earlier blocks. Include exact key points the future writer must cover.
+refer to earlier blocks. Include concise key_points and fully explained body_markdown for each content element, with evidence-grounded definitions, derivation steps, worked examples and conditions. Write for the student, not instructions to another writer. Avoid raw HTML.
 Plan diagrams only when educationally useful. Use lecture_reconstruction when supported
 by visual evidence, otherwise supplementary; don't invent labels, measurements or curves.
 Diagram specs are semantic plans, not executable code. List unresolved details.

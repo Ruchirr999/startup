@@ -1,0 +1,12 @@
+[
+  {"id":"vectors","url":"https://www.youtube.com/watch?v=fNk_zzaMoSs","title":"Vectors — 3Blue1Brown","checks":["vector interpretation","coordinate representation","visual examples"]},
+  {"id":"calculus","url":"https://www.youtube.com/watch?v=WUvTyaaNkzM","title":"Essence of calculus — 3Blue1Brown","checks":["geometric motivation","integral","derivative"]},
+  {"id":"derivative","url":"https://www.youtube.com/watch?v=9vKqVkMQHKk","title":"The paradox of the derivative — 3Blue1Brown","checks":["instantaneous rate","limit intuition","worked visualization"]},
+  {"id":"matrix","url":"https://www.youtube.com/watch?v=kYB8IZa5AuE","title":"Linear transformations and matrices — 3Blue1Brown","checks":["basis vectors","transformation geometry","matrix-vector multiplication"]},
+  {"id":"neural","url":"https://www.youtube.com/watch?v=aircAruvnKk","title":"What is a neural network? — 3Blue1Brown","checks":["neurons","layers","weights and biases","source correction","activation functions"]},
+  {"id":"neural-hindi","url":"https://www.youtube.com/watch?v=uiZL9rK2Q_Q","title":"Neural networks (Hindi) — 3Blue1Brown","language":"Hindi","checks":["Hindi narration","technical terminology","math notation"]},
+  {"id":"circuits-1","url":"https://www.youtube.com/watch?v=AfQxyVuLeCs","title":"MIT 6.002 lecture 1","checks":["lumped abstraction","assumptions","board diagrams"]},
+  {"id":"circuits-2","url":"https://www.youtube.com/watch?v=2vHGYdepKLw","title":"MIT 6.002 lecture 2","checks":["KCL","KVL","circuit equations","sign conventions"]},
+  {"id":"linear-equations","url":"https://www.youtube.com/watch?v=J7DzL2_Na80","title":"MIT 18.06 geometry of linear equations","checks":["row view","column view","matrix view","blackboard derivations"]},
+  {"id":"titration","url":"https://www.youtube.com/watch?v=HJvALCcKYAc","title":"Acid-base titration problems — Organic Chemistry Tutor","checks":["stoichiometry","worked calculations","units","examples"]}
+]

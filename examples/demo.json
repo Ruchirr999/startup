@@ -1,12 +1,12 @@
 {
   "evidence": {
-    "title": "Synthetic demo: Ohm\u2019s law (not a processed video)",
+    "title": "Synthetic demo: Ohm’s law (not a processed video)",
     "language": "English",
     "duration_seconds": 60,
     "topics": [
       {
         "id": "t1",
-        "title": "Ohm\u2019s law",
+        "title": "Ohm’s law",
         "span": {
           "start_seconds": 0,
           "end_seconds": 60
@@ -47,7 +47,7 @@
       {
         "id": "b1",
         "order": 1,
-        "title": "Ohm\u2019s law and its quantities",
+        "title": "Ohm’s law and its quantities",
         "learning_objective": "Relate voltage, current and resistance under stated assumptions.",
         "topic_ids": [
           "t1"
@@ -69,7 +69,9 @@
             "evidence_ids": [
               "e1"
             ],
-            "diagram_id": null
+            "diagram_id": null,
+            "latex": "V = IR",
+            "body_markdown": "For an ohmic resistor under fixed physical conditions, voltage equals current times resistance. Voltage V is measured in volts, current I in amperes, and resistance R in ohms."
           },
           {
             "id": "c2",
@@ -81,7 +83,8 @@
             "evidence_ids": [
               "e1"
             ],
-            "diagram_id": "d1"
+            "diagram_id": "d1",
+            "body_markdown": "In the schematic, the current I flows through the resistor R; the voltage V is measured across it."
           }
         ]
       }

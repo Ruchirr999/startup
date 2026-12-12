@@ -22,7 +22,7 @@ def check_math(evidence,plan,run):
             if el.kind=='equation' and not el.latex:
                 missing.append(AuditIssue(severity='warning',description=f'Equation element {b.id}/{el.id} has no dedicated LaTeX formula; formatting requires review.',span=None,block_ids=[b.id]))
             if el.latex:entries.append({'location':f'block:{b.id}/{el.id}','latex':normalize_latex(el.latex)})
-            for point in el.key_points:
+            for point in el.key_points + ([el.body_markdown] if el.body_markdown else []):
                 for match in PATTERN.finditer(point):
                     entries.append({'location':f'block:{b.id}/{el.id}','latex':next(x for x in match.groups() if x is not None)})
     runner=Path(__file__).resolve().parents[1]/'math_renderer/render.cjs'

@@ -16,7 +16,7 @@ def clean_timestamps(payload):
             if 'span' in node and node['span'] is not None and not valid(node['span']):
                 warnings.append(f"Unresolved timestamp at {path}: {node['span']}")
                 node['span'] = None
-            if 'spans' in node:
+            if 'spans' in node and isinstance(node['spans'], list):
                 original = node['spans']
                 node['spans'] = [s for s in original if valid(s)]
                 if len(original) != len(node['spans']):

@@ -52,7 +52,8 @@ def test_demo_cli_and_resume(tmp_path):
     run=next(tmp_path.iterdir())
     first=json.loads((run/'result.json').read_text())
     subprocess.run(cmd+['--resume',str(run)],check=True,cwd=ROOT,capture_output=True)
-    assert first == json.loads((run/'result.json').read_text())
+    second=json.loads((run/'result.json').read_text())
+    assert {k:v for k,v in first.items() if k!='metrics'} == {k:v for k,v in second.items() if k!='metrics'}
     assert first['status']=='demo'
     assert 'Ohm' in (run/'blocks.md').read_text()
 
@@ -173,7 +174,7 @@ def test_preflight_youtube_oembed(monkeypatch):
         def __exit__(self, *a): pass
     monkeypatch.setattr(input_gate, 'urlopen', lambda req, timeout=10: Resp(b'{"title":"Intro to Calculus"}'))
     ok = input_gate.preflight_youtube('https://www.youtube.com/watch?v=abcdefghijk')
-    assert ok.status == 'ready' and ok.observed_subject == 'Intro to Calculus'
+    assert ok.status == 'accessible' and ok.title == 'Intro to Calculus'
     def fail(req, timeout=10):
         raise HTTPError(req.full_url, 404, 'Not Found', {}, None)
     monkeypatch.setattr(input_gate, 'urlopen', fail)

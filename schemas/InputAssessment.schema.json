@@ -1,0 +1,48 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "status": {
+      "enum": [
+        "ready",
+        "inaccessible",
+        "not_educational",
+        "insufficient_content",
+        "unsupported"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "reason": {
+      "title": "Reason",
+      "type": "string"
+    },
+    "observed_subject": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Observed Subject"
+    },
+    "audio_usable": {
+      "title": "Audio Usable",
+      "type": "boolean"
+    },
+    "visuals_usable": {
+      "title": "Visuals Usable",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "status",
+    "reason",
+    "observed_subject",
+    "audio_usable",
+    "visuals_usable"
+  ],
+  "title": "InputAssessment",
+  "type": "object"
+}

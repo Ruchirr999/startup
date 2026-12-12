@@ -90,26 +90,9 @@ def normalize_audit(audit, plan, duration):
     return audit
 
 
-def build_block_records(plan, run_id, notebook_id=None, chapter_id=None):
-    from uuid import UUID, uuid5
-    try:
-        namespace = UUID(run_id)
-    except ValueError:
-        namespace = uuid5(UUID(int=0), run_id)
-    return [
-        {
-            'block_id': str(uuid5(namespace, b.id)),
-            'local_id': b.id,
-            'revision': 1,
-            'content_hash': content_hash(b.model_dump(mode='json', exclude={'id', 'order'})),
-            'search_text': ' '.join([b.title, b.learning_objective] + [p for el in b.elements for p in el.key_points]),
-            'notebook_id': notebook_id,
-            'chapter_id': chapter_id,
-            'edit_source': 'ai_generated',
-            'canvas_bounds': {'x': 0, 'y': (b.order - 1) * 320, 'width': 640, 'height': 280},
-        }
-        for b in sorted(plan.blocks, key=lambda x: x.order)
-    ]
+def build_block_records(*args, **kwargs):
+    from .block_records import build_block_records as build
+    return build(*args, **kwargs)
 
 
 def validate_plan(lecture, plan):

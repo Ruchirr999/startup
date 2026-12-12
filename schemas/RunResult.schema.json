@@ -1,0 +1,906 @@
+{
+  "$defs": {
+    "Audit": {
+      "additionalProperties": false,
+      "properties": {
+        "issues": {
+          "items": {
+            "$ref": "#/$defs/AuditIssue"
+          },
+          "title": "Issues",
+          "type": "array"
+        },
+        "coverage_assessment": {
+          "title": "Coverage Assessment",
+          "type": "string"
+        }
+      },
+      "required": [
+        "issues",
+        "coverage_assessment"
+      ],
+      "title": "Audit",
+      "type": "object"
+    },
+    "AuditIssue": {
+      "additionalProperties": false,
+      "properties": {
+        "severity": {
+          "enum": [
+            "blocking",
+            "warning"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "span": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Span"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "block_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Block Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "severity",
+        "description",
+        "span",
+        "block_ids"
+      ],
+      "title": "AuditIssue",
+      "type": "object"
+    },
+    "BlockPlan": {
+      "additionalProperties": false,
+      "properties": {
+        "blocks": {
+          "items": {
+            "$ref": "#/$defs/NoteBlock"
+          },
+          "minItems": 1,
+          "title": "Blocks",
+          "type": "array"
+        },
+        "diagrams": {
+          "items": {
+            "$ref": "#/$defs/Diagram"
+          },
+          "title": "Diagrams",
+          "type": "array"
+        },
+        "excluded_evidence": {
+          "items": {
+            "$ref": "#/$defs/Exclusion"
+          },
+          "title": "Excluded Evidence",
+          "type": "array"
+        },
+        "uncertainties": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Uncertainties",
+          "type": "array"
+        }
+      },
+      "required": [
+        "blocks",
+        "diagrams",
+        "excluded_evidence",
+        "uncertainties"
+      ],
+      "title": "BlockPlan",
+      "type": "object"
+    },
+    "BlockRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "block_id": {
+          "title": "Block Id",
+          "type": "string"
+        },
+        "local_id": {
+          "title": "Local Id",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "content_hash": {
+          "title": "Content Hash",
+          "type": "string"
+        },
+        "search_text": {
+          "title": "Search Text",
+          "type": "string"
+        },
+        "notebook_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Notebook Id"
+        },
+        "chapter_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Chapter Id"
+        },
+        "edit_source": {
+          "enum": [
+            "ai_generated",
+            "user_prompt",
+            "manual"
+          ],
+          "title": "Edit Source",
+          "type": "string"
+        },
+        "canvas_bounds": {
+          "$ref": "#/$defs/CanvasBounds"
+        },
+        "revisions": {
+          "items": {
+            "$ref": "#/$defs/BlockRevision"
+          },
+          "minItems": 1,
+          "title": "Revisions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "block_id",
+        "local_id",
+        "revision",
+        "content_hash",
+        "search_text",
+        "notebook_id",
+        "chapter_id",
+        "edit_source",
+        "canvas_bounds",
+        "revisions"
+      ],
+      "title": "BlockRecord",
+      "type": "object"
+    },
+    "BlockRevision": {
+      "additionalProperties": false,
+      "properties": {
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "parent_revision": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Parent Revision"
+        },
+        "edit_source": {
+          "enum": [
+            "ai_generated",
+            "user_prompt",
+            "manual"
+          ],
+          "title": "Edit Source",
+          "type": "string"
+        },
+        "prompt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Prompt"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Model"
+        },
+        "content_hash": {
+          "title": "Content Hash",
+          "type": "string"
+        },
+        "content": {
+          "$ref": "#/$defs/NoteBlock"
+        }
+      },
+      "required": [
+        "revision",
+        "parent_revision",
+        "edit_source",
+        "prompt",
+        "model",
+        "content_hash",
+        "content"
+      ],
+      "title": "BlockRevision",
+      "type": "object"
+    },
+    "CanvasBounds": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "title": "Y",
+          "type": "number"
+        },
+        "width": {
+          "exclusiveMinimum": 0,
+          "title": "Width",
+          "type": "number"
+        },
+        "height": {
+          "exclusiveMinimum": 0,
+          "title": "Height",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "title": "CanvasBounds",
+      "type": "object"
+    },
+    "ContentElement": {
+      "additionalProperties": false,
+      "properties": {
+        "latex": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Latex"
+        },
+        "body_markdown": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Body Markdown"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "explanation",
+            "equation",
+            "derivation",
+            "example",
+            "diagram",
+            "comparison",
+            "caveat"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "objective": {
+          "title": "Objective",
+          "type": "string"
+        },
+        "key_points": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Key Points",
+          "type": "array"
+        },
+        "evidence_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Evidence Ids",
+          "type": "array"
+        },
+        "diagram_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Diagram Id"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "objective",
+        "key_points",
+        "evidence_ids",
+        "diagram_id"
+      ],
+      "title": "ContentElement",
+      "type": "object"
+    },
+    "Diagram": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "flow",
+            "schematic",
+            "graph",
+            "comparison",
+            "other"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "purpose": {
+          "title": "Purpose",
+          "type": "string"
+        },
+        "origin": {
+          "enum": [
+            "lecture_reconstruction",
+            "supplementary"
+          ],
+          "title": "Origin",
+          "type": "string"
+        },
+        "evidence_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Evidence Ids",
+          "type": "array"
+        },
+        "elements": {
+          "items": {
+            "$ref": "#/$defs/DiagramElement"
+          },
+          "title": "Elements",
+          "type": "array"
+        },
+        "connections": {
+          "items": {
+            "$ref": "#/$defs/DiagramConnection"
+          },
+          "title": "Connections",
+          "type": "array"
+        },
+        "constraints": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Constraints",
+          "type": "array"
+        },
+        "unresolved_details": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Unresolved Details",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "purpose",
+        "origin",
+        "evidence_ids",
+        "elements",
+        "connections",
+        "constraints",
+        "unresolved_details"
+      ],
+      "title": "Diagram",
+      "type": "object"
+    },
+    "DiagramConnection": {
+      "additionalProperties": false,
+      "properties": {
+        "source_element_id": {
+          "title": "Source Element Id",
+          "type": "string"
+        },
+        "target_element_id": {
+          "title": "Target Element Id",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "directed": {
+          "title": "Directed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "source_element_id",
+        "target_element_id",
+        "label",
+        "directed"
+      ],
+      "title": "DiagramConnection",
+      "type": "object"
+    },
+    "DiagramElement": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "node",
+            "label",
+            "axis",
+            "curve",
+            "region"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "label",
+        "description"
+      ],
+      "title": "DiagramElement",
+      "type": "object"
+    },
+    "Evidence": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "topic_id": {
+          "title": "Topic Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "definition",
+            "explanation",
+            "equation",
+            "derivation",
+            "example",
+            "diagram",
+            "comparison",
+            "caveat"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "statement": {
+          "minLength": 1,
+          "title": "Statement",
+          "type": "string"
+        },
+        "modality": {
+          "enum": [
+            "audio",
+            "visual",
+            "both"
+          ],
+          "title": "Modality",
+          "type": "string"
+        },
+        "spans": {
+          "items": {
+            "$ref": "#/$defs/Span"
+          },
+          "title": "Spans",
+          "type": "array"
+        },
+        "concepts": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Concepts",
+          "type": "array"
+        },
+        "latex": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Latex"
+        },
+        "symbols": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Symbols",
+          "type": "array"
+        },
+        "uncertainty": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Uncertainty"
+        }
+      },
+      "required": [
+        "id",
+        "topic_id",
+        "kind",
+        "statement",
+        "modality",
+        "spans",
+        "concepts",
+        "latex",
+        "symbols",
+        "uncertainty"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    },
+    "Exclusion": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence_id": {
+          "title": "Evidence Id",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "evidence_id",
+        "reason"
+      ],
+      "title": "Exclusion",
+      "type": "object"
+    },
+    "Gap": {
+      "additionalProperties": false,
+      "properties": {
+        "span": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Span"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "span",
+        "reason"
+      ],
+      "title": "Gap",
+      "type": "object"
+    },
+    "LectureEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "language": {
+          "title": "Language",
+          "type": "string"
+        },
+        "duration_seconds": {
+          "exclusiveMinimum": 0,
+          "title": "Duration Seconds",
+          "type": "number"
+        },
+        "topics": {
+          "items": {
+            "$ref": "#/$defs/Topic"
+          },
+          "minItems": 1,
+          "title": "Topics",
+          "type": "array"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "minItems": 1,
+          "title": "Evidence",
+          "type": "array"
+        },
+        "unexamined_or_unclear": {
+          "items": {
+            "$ref": "#/$defs/Gap"
+          },
+          "title": "Unexamined Or Unclear",
+          "type": "array"
+        }
+      },
+      "required": [
+        "title",
+        "language",
+        "duration_seconds",
+        "topics",
+        "evidence",
+        "unexamined_or_unclear"
+      ],
+      "title": "LectureEvidence",
+      "type": "object"
+    },
+    "NoteBlock": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "order": {
+          "minimum": 1,
+          "title": "Order",
+          "type": "integer"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "learning_objective": {
+          "title": "Learning Objective",
+          "type": "string"
+        },
+        "topic_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Topic Ids",
+          "type": "array"
+        },
+        "evidence_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Evidence Ids",
+          "type": "array"
+        },
+        "prerequisite_block_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Prerequisite Block Ids",
+          "type": "array"
+        },
+        "elements": {
+          "items": {
+            "$ref": "#/$defs/ContentElement"
+          },
+          "minItems": 1,
+          "title": "Elements",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "order",
+        "title",
+        "learning_objective",
+        "topic_ids",
+        "evidence_ids",
+        "prerequisite_block_ids",
+        "elements"
+      ],
+      "title": "NoteBlock",
+      "type": "object"
+    },
+    "Span": {
+      "additionalProperties": false,
+      "properties": {
+        "start_seconds": {
+          "minimum": 0,
+          "title": "Start Seconds",
+          "type": "number"
+        },
+        "end_seconds": {
+          "exclusiveMinimum": 0,
+          "title": "End Seconds",
+          "type": "number"
+        }
+      },
+      "required": [
+        "start_seconds",
+        "end_seconds"
+      ],
+      "title": "Span",
+      "type": "object"
+    },
+    "Topic": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "span": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Span"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "span"
+      ],
+      "title": "Topic",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "2.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "demo",
+        "needs_review",
+        "draft_ready_for_human_review"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "source": {
+      "additionalProperties": true,
+      "title": "Source",
+      "type": "object"
+    },
+    "evidence": {
+      "$ref": "#/$defs/LectureEvidence"
+    },
+    "plan": {
+      "$ref": "#/$defs/BlockPlan"
+    },
+    "audit": {
+      "$ref": "#/$defs/Audit"
+    },
+    "block_records": {
+      "items": {
+        "$ref": "#/$defs/BlockRecord"
+      },
+      "title": "Block Records",
+      "type": "array"
+    },
+    "diagram_assets": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Diagram Assets",
+      "type": "array"
+    },
+    "metrics": {
+      "additionalProperties": true,
+      "title": "Metrics",
+      "type": "object"
+    },
+    "edited_block_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Edited Block Ids",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "status",
+    "source",
+    "evidence",
+    "plan",
+    "audit",
+    "block_records",
+    "diagram_assets",
+    "metrics"
+  ],
+  "title": "RunResult",
+  "type": "object"
+}

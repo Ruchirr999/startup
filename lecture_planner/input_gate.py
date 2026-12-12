@@ -6,6 +6,11 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 from .models import Record
 
+class Accessibility(Record):
+    status: Literal['accessible', 'inaccessible']
+    reason: str
+    title: str | None
+
 class InputAssessment(Record):
     status: Literal['ready','inaccessible','not_educational','insufficient_content','unsupported']
     reason: str
@@ -37,22 +42,10 @@ def preflight_youtube(url, timeout=10):
     try:
         with urlopen(req, timeout=timeout) as resp:
             data = json.loads(resp.read().decode('utf-8'))
-        return InputAssessment(
-            status='ready',
-            reason='Public YouTube video verified via oEmbed metadata.',
-            observed_subject=data.get('title'),
-            audio_usable=True,
-            visuals_usable=True,
-        )
+        return Accessibility(status='accessible', reason='oEmbed metadata accessible; media not yet assessed.', title=data.get('title'))
     except HTTPError as exc:
         if exc.code in (401, 403, 404):
-            return InputAssessment(
-                status='inaccessible',
-                reason=f'YouTube oEmbed returned HTTP {exc.code}; video may be private, unavailable, or non-embeddable.',
-                observed_subject=None,
-                audio_usable=False,
-                visuals_usable=False,
-            )
+            return Accessibility(status='inaccessible', reason=f'YouTube oEmbed returned HTTP {exc.code}; video may be private, unavailable, or non-embeddable.', title=None)
         raise RuntimeError(f'YouTube preflight failed with HTTP {exc.code}.') from None
     except (URLError, TimeoutError, json.JSONDecodeError):
         raise RuntimeError('YouTube preflight failed (network or metadata error).') from None
