@@ -714,7 +714,6 @@
             <div class="block-actions">
               ${tsUrl ? `<a class="ts-link" href="${escapeHtml(tsUrl)}" target="_blank" rel="noopener">▶ ${formatTime(firstSec)}</a>` : ''}
               <button class="btn select-btn" style="padding:2px 6px;">Select</button>
-              <button class="btn ai-edit-btn" style="padding:2px 6px;">✨ AI Edit</button>
               <button class="btn edit-btn" style="padding:2px 6px;">Edit</button>
             </div>
           </div>
@@ -722,22 +721,7 @@
             <p class="objective">${escapeHtml(b.learning_objective)}</p>
             ${elementsHtml}
           </div>
-          <div class="edit-inline ai-edit-panel">
-            <div style="font-size:11px;font-weight:700;color:var(--muted);">Guarded AI Tone / Intuition Edit (preserves facts, LaTeX, diagrams &amp; sources)</div>
-            <div class="row-inline" style="flex-wrap:wrap;">
-              <button type="button" class="btn ai-chip" data-prompt="Explain in more intuitive terms" style="padding:2px 7px;font-size:11px;">More intuitive</button>
-              <button type="button" class="btn ai-chip" data-prompt="Add a concrete real-world analogy" style="padding:2px 7px;font-size:11px;">Add analogy</button>
-              <button type="button" class="btn ai-chip" data-prompt="Make the tone more concise" style="padding:2px 7px;font-size:11px;">More concise</button>
-            </div>
-            <input type="text" class="ai-instruction" placeholder="e.g. Explain in more intuitive terms..." maxlength="500" />
-            <div class="ai-preview-box" style="display:none;background:#fff;border:1px solid var(--border);border-radius:6px;padding:8px;font-size:12px;"></div>
-            <div class="row-inline" style="justify-content:flex-end;">
-              <button type="button" class="btn ai-cancel-btn">Cancel</button>
-              <button type="button" class="btn btn-primary ai-preview-btn">Preview</button>
-              <button type="button" class="btn btn-primary ai-apply-btn" style="display:none;">Apply</button>
-            </div>
-          </div>
-          <div class="edit-inline manual-edit-panel">
+          <div class="edit-inline">
             <input type="text" class="edit-title" value="${escapeHtml(b.title)}" />
             <textarea class="edit-obj" rows="2">${escapeHtml(b.learning_objective)}</textarea>
             <div class="row-inline" style="justify-content:flex-end;">
@@ -754,75 +738,10 @@
           updateSelectionUI();
         };
 
-        const aiPanel = card.querySelector('.ai-edit-panel');
-        const aiInput = card.querySelector('.ai-instruction');
-        const aiPreviewBox = card.querySelector('.ai-preview-box');
-        const aiApplyBtn = card.querySelector('.ai-apply-btn');
-        let pendingPreview = null;
-
-        card.querySelector('.ai-edit-btn').onclick = (ev) => {
-          ev.stopPropagation();
-          aiPanel.classList.toggle('open');
-          editPanel.classList.remove('open');
-        };
-        card.querySelectorAll('.ai-chip').forEach((chip) => {
-          chip.onclick = () => { aiInput.value = chip.dataset.prompt; };
-        });
-        card.querySelector('.ai-cancel-btn').onclick = () => {
-          aiPanel.classList.remove('open');
-          aiPreviewBox.style.display = 'none';
-          aiApplyBtn.style.display = 'none';
-          pendingPreview = null;
-        };
-        card.querySelector('.ai-preview-btn').onclick = async () => {
-          const instruction = aiInput.value.trim();
-          if (!instruction) return;
-          aiPreviewBox.style.display = 'block';
-          aiPreviewBox.textContent = 'Generating guarded preview…';
-          aiApplyBtn.style.display = 'none';
-          const resp = await fetch(`/api/runs/${encodeURIComponent(state.currentRunId)}/blocks/${encodeURIComponent(b.id)}/ai-edit`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ instruction }),
-          });
-          const resData = await resp.json();
-          if (!resp.ok) {
-            aiPreviewBox.innerHTML = `<span style="color:#b91c1c;">${escapeHtml(resData.error || 'AI edit failed')}</span>`;
-            return;
-          }
-          pendingPreview = resData.preview_block;
-          const addedEl = pendingPreview.elements[pendingPreview.elements.length - 1];
-          const previewPts = (addedEl?.key_points || []).map((p) => `<li>${escapeHtml(p)}</li>`).join('');
-          aiPreviewBox.innerHTML = `
-            <div><strong>Objective:</strong> ${escapeHtml(pendingPreview.learning_objective)}</div>
-            <div style="margin-top:4px;"><strong>${escapeHtml(addedEl?.objective || 'Updated Explanation')}:</strong></div>
-            <ul class="kp-list">${previewPts}</ul>
-            <div style="margin-top:4px;color:var(--ok);font-size:11px;">✓ ${escapeHtml(resData.guardrail_notes)}</div>
-          `;
-          renderMathIn(aiPreviewBox);
-          aiApplyBtn.style.display = 'inline-flex';
-        };
-        aiApplyBtn.onclick = async () => {
-          if (!pendingPreview) return;
-          const resp = await fetch(`/api/runs/${encodeURIComponent(state.currentRunId)}/blocks/${encodeURIComponent(b.id)}`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              learning_objective: pendingPreview.learning_objective,
-              elements: pendingPreview.elements,
-              edit_source: 'ai_assisted_user_edit',
-            }),
-          });
-          if (resp.ok) {
-            await openRun(state.currentRunId);
-          }
-        };
-
-        const editPanel = card.querySelector('.manual-edit-panel');
+        const editPanel = card.querySelector('.edit-inline');
         card.querySelector('.edit-btn').onclick = (ev) => {
           ev.stopPropagation();
           editPanel.classList.toggle('open');
-          aiPanel.classList.remove('open');
         };
         card.querySelector('.cancel-edit-btn').onclick = () => editPanel.classList.remove('open');
         card.querySelector('.save-edit-btn').onclick = async () => {
