@@ -452,6 +452,34 @@
     .block-body .diagram-box img {width:100%;height:auto;max-height:none;object-fit:contain}
     .block-card:has(.edit-inline.open) {z-index:10}
     .block-body > * {flex-shrink:0}
+    
+    .sidebar{width:324px;min-width:292px}
+    .tree{padding:8px 12px 24px}
+    .library-label,.branch,.leaf,.tree button{display:flex;align-items:center;gap:7px}
+    .library-label{justify-content:space-between;padding:10px 6px;color:#64748b;font-size:11px;letter-spacing:.1em;font-weight:700}
+    .tree button{border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;border-radius:7px;padding:6px;text-align:left}
+    .tree button:hover{background:#e9eef9;color:#1d4ed8}
+    .tree svg{width:16px;height:16px;flex:none;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round}
+    .tree .main-action{flex:1;min-width:0}
+    .branch{font-size:14px;font-weight:650;padding:3px 0}
+    .branch .symbol{display:grid;place-items:center;background:#e9efff;color:#315cce;border-radius:7px;width:27px;height:27px;flex:none}
+    .children{border-left:1px solid #dbe2ef;margin-left:13px;padding-left:7px}
+    .children .branch{font-size:13px;color:#46546b}
+    .children .symbol{background:transparent;color:#677a98;width:18px}
+    .tree .label{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .tree small{font-size:11px;font-weight:500;color:#64748b}
+    .leaf{margin:3px 0;border:1px solid transparent;border-radius:9px;font-size:13px;gap:0}
+    .leaf.active{background:#eff5ff;border-color:#bdd5fd;color:#1548ae}
+    .leaf .main-action{align-items:flex-start;padding:10px 6px}
+    .leaf strong{display:-webkit-box;white-space:normal;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-weight:600;line-height:1.4}
+    .leaf small{display:block;margin-top:4px}
+    .leaf svg{color:#7184a1}
+    .leaf.active svg{color:#2563eb}
+    .tree .secondary{color:#64748b;font-size:11px;letter-spacing:0}
+    #moveDialog{border:1px solid #dbe2ef;border-radius:16px;padding:24px;width:360px;color:var(--text)}
+    #moveDialog::backdrop{background:#17254455}
+    #moveForm,#moveForm label{display:grid;gap:10px;font-size:13px}
+    #moveForm input{padding:10px;border:1px solid #cbd5e1;border-radius:7px;width:100%}
     </style>
 </head>
 <body>
@@ -467,6 +495,14 @@
       <span id="loginMessage"></span>
     </form>
   </dialog>
+  <datalist id="books"></datalist><datalist id="chapters"></datalist>
+  <dialog id="moveDialog" aria-labelledby="moveHeading"><form id="moveForm">
+    <strong id="moveHeading">Move lecture</strong><span id="moveName"></span>
+    <label>Notebook<input id="moveBook" list="books" required maxlength="200" placeholder="Choose or type a new notebook"></label>
+    <label>Chapter<input id="moveChapter" list="chapters" required maxlength="200" placeholder="Choose or type a new chapter"></label>
+    <div class="row-inline" style="justify-content:end"><button type="button" class="btn" id="moveCancel">Cancel</button>
+    <button class="btn btn-primary">Move lecture</button></div>
+  </form></dialog>
   <aside class="sidebar">
     <div class="sidebar-header">
       <h1>Lecture Whiteboard</h1>
@@ -476,8 +512,8 @@
     <form class="new-run-form" id="newRunForm">
       <input type="url" id="runUrl" placeholder="YouTube URL (e.g. https://www.youtube.com/watch?v=...)" />
       <div class="row-inline">
-        <input type="text" id="runNotebook" placeholder="Notebook (e.g. Calculus)" />
-        <input type="text" id="runChapter" placeholder="Chapter (e.g. Derivatives)" />
+        <input type="text" id="runNotebook" list="books" maxlength="200" placeholder="Notebook (e.g. Calculus)" />
+        <input type="text" id="runChapter" list="chapters" maxlength="200" placeholder="Chapter (e.g. Derivatives)" />
       </div>
       <div class="row-inline">
         <input type="text" id="runModel" placeholder="Model (optional)" value="gemini-3-flash-preview" />
@@ -597,38 +633,89 @@
       }
     }
 
-    function renderSidebar() {
-      const tree = $('sidebarTree');
-      const nbNames = Object.keys(state.notebooks);
-      if (!nbNames.length) {
-        tree.innerHTML = '<div style="padding:12px;color:var(--muted);font-size:12px;">No runs yet. Click + New above.</div>';
-        return;
-      }
-      tree.innerHTML = '';
-      for (const nb of nbNames) {
-        const nbDiv = document.createElement('div');
-        nbDiv.className = 'nb-group';
-        nbDiv.innerHTML = `<div class="nb-title">${escapeHtml(nb)}</div>`;
-        const chapters = state.notebooks[nb];
-        for (const ch of Object.keys(chapters)) {
-          const chDiv = document.createElement('div');
-          chDiv.innerHTML = `<div class="ch-title">📁 ${escapeHtml(ch)}</div>`;
-          for (const run of chapters[ch]) {
-            const item = document.createElement('div');
-            item.className = 'run-item' + (run.run_id === state.currentRunId ? ' active' : '');
-            item.innerHTML = `
-              <div class="run-item-title" title="${escapeHtml(run.title)}">${escapeHtml(run.title)}</div>
-              <div class="run-item-meta">
-                <span>${run.block_count} blocks · ${run.diagram_count} diagrams</span>
-                <span>${escapeHtml(run.status)}</span>
-              </div>
-            `;
-            item.onclick = () => openRun(run.run_id);
-            chDiv.appendChild(item);
-          }
-          nbDiv.appendChild(chDiv);
+    const paths={
+      book:'M5 3h14a1 1 0 0 1 1 1v16H6a3 3 0 0 1-3-3V6a3 3 0 0 1 2-3ZM3 17q0-3 3-3h14M8 3v11M12 7h4',
+      chapter:'M3 6q0-2 2-2h5l3 3h6q2 0 2 2v9q0 2-2 2H5q-2 0-2-2ZM3 10h18',
+      page:'M5 2h9l5 5v15H5ZM14 2v6h5M9 12h6M9 16h5',
+      plus:'M12 5v14M5 12h14',move:'M3 4h11v4M3 4v16h11v-4M9 12h12m-4-4 4 4-4 4',
+      down:'m6 9 6 6 6-6',right:'m9 6 6 6-6 6'
+    };
+    const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[k]+'"/></svg>';
+    const folded=new Set();
+    const key=(...names)=>JSON.stringify(names);
+    const choices=(id,names)=>$(id).replaceChildren(...names.map(name=>new Option(name,name)));
+    function chapterChoices(book){
+      choices('chapters',Object.keys(state.notebooks[book.trim()]||{}));
+    }
+    for(const [book,ch] of [['runNotebook','runChapter'],['moveBook','moveChapter']]){
+      $(book).oninput=()=>{chapterChoices($(book).value);$(ch).value=''};
+      $(ch).onfocus=()=>chapterChoices($(book).value);
+    }
+    function newIn(nb='',ch=''){
+      $('newRunForm').classList.add('open');
+      $('runNotebook').value=nb;$('runChapter').value=ch;chapterChoices(nb);
+      $(nb?(ch?'runUrl':'runChapter'):'runNotebook').focus();
+    }
+    $('moveCancel').onclick=()=>$('moveDialog').close();
+    function moveLecture(run){
+      $('moveName').textContent=run.title;
+      $('moveBook').value=run.notebook_id;$('moveChapter').value=run.chapter_id;
+      $('moveDialog').showModal();
+      $('moveForm').onsubmit=async e=>{
+        e.preventDefault();
+        const notebook_id=$('moveBook').value.trim(),chapter_id=$('moveChapter').value.trim();
+        if(!notebook_id||!chapter_id)return alert('Enter both names.');
+        const res=await fetch('/api/runs/'+encodeURIComponent(run.run_id)+'/metadata',{
+          method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({notebook_id,chapter_id})});
+        if(!res.ok)return alert('Could not move lecture. Refresh and try again.');
+        folded.delete(key(notebook_id));folded.delete(key(notebook_id,chapter_id));
+        $('moveDialog').close();await loadRuns(run.run_id);
+      };
+    }
+    function renderSidebar(){
+      const tree=$('sidebarTree'),names=Object.keys(state.notebooks);
+      choices('books',names);
+      tree.innerHTML='<div class="library-label">NOTEBOOKS<button class="secondary">'+icon('plus')+'Notebook</button></div>';
+      tree.querySelector('button').onclick=()=>newIn();
+      if(!names.length)tree.append('Add a lecture to create your first notebook.');
+      function branch(parent,nb,ch,count){
+        const id=ch?key(nb,ch):key(nb),name=ch||nb;
+        const row=document.createElement('div'),children=document.createElement('div');
+        row.className='branch';children.className='children';
+        row.innerHTML='<button class="main-action"><span></span><span class="symbol">'+icon(ch?'chapter':'book')+
+          '</span><span class="label">'+escapeHtml(name)+'</span><small>'+count+'</small></button><button class="secondary">'+icon('plus')+'</button>';
+        const [toggle,add]=row.children;
+        toggle.title=name;
+        function sync(){
+          children.hidden=folded.has(id);
+          toggle.setAttribute('aria-expanded',String(!children.hidden));
+          toggle.firstChild.innerHTML=icon(children.hidden?'right':'down');
         }
-        tree.appendChild(nbDiv);
+        toggle.onclick=()=>{if(folded.has(id))folded.delete(id);else folded.add(id);sync()};
+        add.title=(ch?'Add lecture to ':'Add chapter to ')+name;
+        add.setAttribute('aria-label',add.title);
+        add.onclick=()=>newIn(nb,ch||'');
+        sync();parent.append(row,children);return children;
+      }
+      for(const nb of names){
+        const chapters=Object.entries(state.notebooks[nb]);
+        const book=branch(tree,nb,null,chapters.length);
+        for(const [ch,runs] of chapters){
+          const group=branch(book,nb,ch,runs.length);
+          for(const run of runs){
+            const row=document.createElement('div');
+            row.className='leaf'+(run.run_id===state.currentRunId?' active':'');
+            const count=(n,label)=>n+' '+label+(n===1?'':'s');
+            row.innerHTML='<button class="main-action">'+icon('page')+'<span class="label"><strong>'+escapeHtml(run.title)+
+              '</strong><small>'+count(Number(run.block_count),'block')+' · '+count(Number(run.diagram_count),'diagram')+
+              (run.status==='needs_review'?' · Review':run.status==='demo'?' · Demo':'')+'</small></span></button><button class="secondary">'+icon('move')+'</button>';
+            const [open,move]=row.children;
+            open.title=run.title;open.onclick=()=>openRun(run.run_id);
+            if(run.run_id===state.currentRunId)open.setAttribute('aria-current','page');
+            move.title='Move lecture';move.setAttribute('aria-label','Move '+run.title);move.onclick=()=>moveLecture(run);
+            group.append(row);
+          }
+        }
       }
     }
 
@@ -1052,6 +1139,7 @@
           clearInterval(timer);
           banner.textContent = 'Lecture ready!';
           setTimeout(() => banner.classList.remove('open'), 3000);
+          folded.clear();
           await loadRuns(job.run_id);
         } else if (job.status === 'failed') {
           clearInterval(timer);
