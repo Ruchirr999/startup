@@ -174,10 +174,12 @@ class StaleRevision(ValueError):
     pass
 
 
-def list_runs(runs_dir: Path) -> dict:
+from . import library
+
+def list_runs(runs_dir: Path, mutation=None) -> dict:
     runs = []
     if not runs_dir.exists():
-        return {'runs': [], 'notebooks': {}}
+        return library.view(library.read(runs_dir), [])
     for entry in sorted(runs_dir.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
         if not entry.is_dir() or entry.is_symlink():
             continue
@@ -212,12 +214,9 @@ def list_runs(runs_dir: Path) -> dict:
         }
         runs.append(item)
 
-    notebooks: dict[str, dict[str, list[dict]]] = {}
-    for item in runs:
-        nb = item['notebook_id']
-        ch = item['chapter_id']
-        notebooks.setdefault(nb, {}).setdefault(ch, []).append(item)
-    return {'runs': runs, 'notebooks': notebooks}
+    if mutation is not None:
+        return library.update(runs_dir,runs,mutation)
+    return library.view(library.read(runs_dir),runs)
 
 
 def _block_timestamps(block: dict, evidence_map: dict[str, dict]) -> list[float]:
@@ -643,6 +642,17 @@ def make_handler(runs_dir: Path, jobs: JobManager, use_llm: bool = True):
             if payload is None:
                 self._send_json(HTTPStatus.BAD_REQUEST, {'error': 'Invalid JSON body'})
                 return
+
+            if path == '/api/library':
+                self.root.mkdir(parents=True,exist_ok=True)
+                try:
+                    with _notebook_write_lock(self.root):
+                        result=list_runs(self.root,payload)
+                except (KeyError,TypeError,StopIteration):
+                    return self._send_json(400,{'error':'Item unavailable. Refresh and try again.'})
+                except ValueError as exc:
+                    return self._send_json(409,{'error':str(exc)})
+                return self._send_json(200,result)
 
             if path == '/api/runs':
                 try:
