@@ -16,6 +16,7 @@ from .input_gate import Accessibility, InputAssessment, InputRejected, preflight
 from .reconcile import reconcile
 from .runtime import RunStore, PIPELINE_VERSION, SCHEMA_VERSION, save
 from .output import finalize
+from .relevance import RelevanceReview, review_prompt, validate_review, apply_review
 
 def windows(duration, size=360, overlap=15):
     if not math.isfinite(duration) or duration <= 0 or size <= 0 or not 0 <= overlap < size:
@@ -135,9 +136,22 @@ class SegmentFailures(RuntimeError):
 
 def parallel_ordered(items, work, workers):
     """Collect completed segments even when a sibling fails; preserve source order."""
+    from threading import Event
+    limited = Event()
+
+    def guarded(item):
+        if limited.is_set():
+            return None  # a sibling already failed, the batch will raise
+        try:
+            return work(item)
+        except Exception as exc:
+            if getattr(exc, "code", None) == 429:
+                limited.set()
+            raise
+
     values, failures = {}, {}
     with ThreadPoolExecutor(max_workers=min(max(1, workers), len(items) or 1)) as pool:
-        jobs = {pool.submit(work, item): i for i, item in enumerate(items)}
+        jobs = {pool.submit(guarded, item): i for i, item in enumerate(items)}
         for job in as_completed(jobs):
             i = jobs[job]
             try:
@@ -145,6 +159,9 @@ def parallel_ordered(items, work, workers):
             except Exception as exc:
                 failures[str(i+1)] = exc
     if failures:
+        for exc in failures.values():
+            if getattr(exc, "code", None) == 429:
+                raise exc
         raise SegmentFailures(failures)
     return [values[i] for i in range(len(items))]
 
@@ -336,6 +353,8 @@ def run_segmented(url_input, duration, model=None, language="English", output=Pa
                 groups.append(extract_plan(prefix, start, end, focus))
                 recovery.append({"window": window, "focus": focus, "status": "completed"})
             except Exception as exc:
+                if getattr(exc, "code", None) == 429:
+                    raise
                 recovery.append({"window": window, "focus": focus, "status": "failed", "error": type(exc).__name__})
         if recovery:
             evidence, plan = merge(groups)
@@ -350,6 +369,11 @@ def run_segmented(url_input, duration, model=None, language="English", output=Pa
                 audit.issues.append(AuditIssue(severity="blocking", description="Targeted recovery failed; resume to retry.",
                                                span=Span(start_seconds=r["window"][0], end_seconds=r["window"][1]), block_ids=[]))
         save(run/"recovery.json", recovery)
+        save(run/"plan.before-relevance.json", plan.model_dump(mode="json"))
+        relevance = generate("relevance", RelevanceReview, review_prompt(evidence, plan),
+                             check=lambda review: validate_review(review, plan))
+        plan, audit, relevance_log = apply_review(evidence, plan, audit, relevance)
+        save(run/"relevance.json", relevance_log)
         result = finalize(run, config, evidence, plan, audit, store, factory=factory)
         print(f"Saved {len(plan.blocks)} blocks: {result['status']} to {run}", flush=True)
         return 0

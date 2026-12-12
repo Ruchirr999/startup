@@ -905,8 +905,25 @@
         await loadRuns(state.currentRunId);
       }catch(err){alert(err.message)}
     }
-    function createFolder(book){
-      const value=prompt(book?'New chapter in '+book:'New notebook name')?.trim();
+    function askName(label, initial=''){
+      return new Promise(resolve=>{
+        const dialog=document.createElement('dialog');
+        dialog.innerHTML='<form method="dialog"><label><span></span><input required autocomplete="off"></label><button type="button">Cancel</button><button value="save">Save</button></form>';
+        dialog.querySelector('span').textContent=label;
+        const input=dialog.querySelector('input');
+        input.value=initial;
+        dialog.querySelector('button').onclick=()=>dialog.close();
+        dialog.onclose=()=>{
+          dialog.remove();
+          resolve(dialog.returnValue==='save'?input.value.trim():'');
+        };
+        document.body.append(dialog);
+        dialog.showModal();
+        input.select();
+      });
+    }
+    async function createFolder(book){
+      const value=await askName(book?'New chapter in '+book:'New notebook name');
       if(value)change(book?{action:'create',book,chapter:value}:{action:'create',book:value});
     }
     function manage(kind,book,chapter,run){
@@ -915,8 +932,8 @@
       const items=[];
       if(kind==='book')items.push(['Add chapter',()=>createFolder(book)]);
       if(!run)items.push(['Add lecture',()=>newIn(book,chapter||'General')]);
-      items.push(['Rename',()=>{
-        const value=prompt('Rename',title)?.trim();
+      items.push(['Rename',async ()=>{
+        const value=await askName('Rename',title);
         if(value&&value!==title)change({...target,action:'rename',name:value});
       }]);
       if(kind!=='book')items.push(['Move…',()=>moveItem(target,title)]);

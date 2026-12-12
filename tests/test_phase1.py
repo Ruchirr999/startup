@@ -104,6 +104,11 @@ class FakeProvider:
             b.elements[0].body_markdown = "A complete source-grounded explanation."
             b.elements[0].diagram_id = None
             return p
+        from lecture_planner.relevance import RelevanceReview
+        if schema == RelevanceReview:
+            data = json.loads(prompt.split("LECTURE DATA:\n")[-1])
+            return RelevanceReview(decisions=[{"block_id": b["block_id"], "disposition": "keep",
+                                               "reason": "Relevant mock content"} for b in data["blocks"]])
         if schema == Audit:
             if self.state.get("recover") and "s1.audit" in str(raw_path):
                 return Audit(issues=[AuditIssue(severity="blocking", description="A missing step", span=None, block_ids=[]),
@@ -279,3 +284,66 @@ def test_real_katex_when_installed(tmp_path):
     p.blocks[0].elements[0].latex=r"\href{https://example.com}{click}"
     issues=check_math(e,p,tmp_path)
     assert any("invalid" in i.description for i in issues)
+
+
+def test_quota_stops_queued_segments():
+    from lecture_planner.segmented import parallel_ordered
+    from lecture_planner.provider import quota_delay
+    from lecture_planner.sources import explain
+    calls = []
+
+    def fail(item):
+        calls.append(item)
+        error = RuntimeError("Gemini daily quota reached (429).")
+        error.code = 429
+        raise error
+
+    with pytest.raises(RuntimeError) as caught:
+        parallel_ordered([1, 2, 3], fail, 1)
+    assert calls == [1]
+    assert "Daily" in explain(RuntimeError("Error: " + str(caught.value)))
+    assert quota_delay("Please retry in 46.5s", 1) == 47.5
+    assert quota_delay('{"retryDelay":"180s"}', 1) > 120
+
+
+def test_relevance_excludes_only_incidental_block():
+    from lecture_planner.models import Topic, Evidence, NoteBlock, ContentElement
+    from lecture_planner.relevance import RelevanceReview, apply_review, validate_review
+    evidence, plan = fixture()
+    evidence.topics.append(Topic(id="aside", title="Philosophy of science", span=None))
+    evidence.evidence.append(Evidence(id="aside_e", topic_id="aside", kind="comparison",
+        statement="Discovery comes from intuition; invention formalizes it.", modality="audio",
+        spans=[], concepts=[], latex=None, symbols=[], uncertainty=None))
+    plan.blocks.append(NoteBlock(id="aside_b", order=2, title="Philosophical perspectives",
+        learning_objective="Compare discovery and invention", topic_ids=["aside"], evidence_ids=["aside_e"],
+        prerequisite_block_ids=[], elements=[ContentElement(id="aside_el", kind="comparison",
+        objective="Compare discovery and invention", key_points=["Discovery relies on intuition"],
+        evidence_ids=["aside_e"], diagram_id=None)]))
+    original = plan.model_dump()
+    audit = Audit(issues=[], coverage_assessment="Checked source")
+    review = RelevanceReview(decisions=[
+        {"block_id": plan.blocks[0].id, "disposition": "exclude", "reason": "Incorrectly judged unrelated"},
+        {"block_id": "aside_b", "disposition": "exclude", "reason": "Unrelated to circuit theory"}])
+    filtered, checked, log = apply_review(evidence, plan, audit, review)
+    assert plan.model_dump() == original
+    assert log["removed_block_ids"] == ["aside_b"]
+    assert plan.blocks[0].id in log["safeguards"]
+    assert len(filtered.blocks) == 1
+    assert filtered.excluded_evidence[-1].evidence_id == "aside_e"
+    assert evidence.evidence[-1].id == "aside_e"
+    validate_plan(evidence, filtered)
+    assert "Relevance review excluded 1" in checked.coverage_assessment
+    with pytest.raises(ValueError, match="every current block exactly once"):
+        validate_review(RelevanceReview(decisions=review.decisions[:1]), plan)
+
+
+def test_relevance_checkpoint_is_text_only_and_reused(tmp_path, monkeypatch):
+    state = {"calls": []}
+    run_fake(tmp_path, monkeypatch, state, duration=60)
+    run = next(tmp_path.iterdir())
+    reviews = [call for call in state["calls"] if call[0] == "RelevanceReview"]
+    assert len(reviews) == 1 and reviews[0][2] is None
+    assert (run/"relevance.json").exists()
+    assert (run/"plan.before-relevance.json").exists()
+    run_fake(tmp_path, monkeypatch, state, duration=60, resume=run)
+    assert len([call for call in state["calls"] if call[0] == "RelevanceReview"]) == 1

@@ -1,4 +1,5 @@
 import os
+import re
 import json
 import time
 import httpx
@@ -11,6 +12,12 @@ from .prompts import SYSTEM
 DEFAULT_TIMEOUT_MS = 600_000
 TRANSIENT_STATUS_CODES = {408, 429, 500, 502, 503, 504}
 MAX_TRANSIENT_ATTEMPTS = 3
+
+def quota_delay(detail, attempt):
+    # Gemini RetryInfo or the human-readable equivalent. Never retry early.
+    hint = re.search(r"(?:retry in|retryDelay[\x22']?\s*:\s*[\x22']?)\s*(\d+(?:\.\d+)?)s", detail, re.I)
+    return max(30 * 2 ** (attempt - 1), float(hint[1]) + 1 if hint else 0)
+
 
 class Gemini:
     def __init__(self, model):
@@ -57,12 +64,14 @@ class Gemini:
                 detail = str(getattr(exc, 'message', ''))
                 is_daily_quota = code == 429 and any(x in detail.lower() for x in ('perday', 'per_day', 'per day'))
                 is_transient = ((code in TRANSIENT_STATUS_CODES) or isinstance(exc, (TimeoutError, httpx.TimeoutException, httpx.NetworkError))) and not is_daily_quota
+                if code == 429 and quota_delay(detail, attempt) > 120:
+                    is_transient = False
                 if is_transient and attempt < max_attempts and budget[0] > 0:
-                    delay = 2 ** attempt
+                    delay = quota_delay(detail, attempt) if code == 429 else 2 ** attempt
                     print(f'Transient Gemini error ({code or type(exc).__name__}); retrying in {delay}s ({attempt}/{max_attempts})', flush=True)
                     time.sleep(delay)
                     continue
-                error = RuntimeError(f'Gemini request failed ({code or type(exc).__name__}).')
+                error = RuntimeError('Gemini daily quota reached (429).' if is_daily_quota else f'Gemini request failed ({code or type(exc).__name__}).')
                 error.code = code
                 error.detail = detail.replace(os.getenv('GEMINI_API_KEY', 'never-a-real-key'), '[REDACTED]')
                 raise error from None

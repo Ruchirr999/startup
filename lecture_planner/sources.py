@@ -35,9 +35,9 @@ def explain(exc):
     if code in (401,403) or 'GEMINI_API_KEY' in str(exc):
         return 'Access was denied. Check the configured API key and source permissions.'
     if code==429:
-        if any(x in str(getattr(exc,'detail','')).lower() for x in ('per_day','perday','per day')):
-            return 'Daily usage limit reached. Retry after your quota resets.'
-        return 'The provider’s usage limit was reached. Check your quota and retry later.'
+        if 'Gemini daily quota reached' in str(exc) or any(x in str(getattr(exc,'detail','')).lower() for x in ('per_day','perday','per day')):
+            return 'Daily usage limit reached. Resume the same run after quota resets.'
+        return 'The provider’s usage limit was reached. Check quota and resume the same run later.'
     if code in (500,502,503):
         return 'The provider is busy or temporarily unavailable. Wait a moment and retry.'
     if code in (408,504) or isinstance(exc,(TimeoutError,httpx.TimeoutException)):
