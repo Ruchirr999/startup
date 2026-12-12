@@ -50,3 +50,16 @@ A proposal cannot replace source IDs, diagram references, layout, order or prere
 ## Remaining live acceptance work
 
 Offline tests exercise mocked end-to-end processing, partial worker failure/resume, explicit audit decisions, exact versus non-equivalent overlapping source material, and prompt-edit preservation. They cannot establish Gemini media access or quality. No real API key or external network was available during this implementation. Live benchmark results must be obtained before claiming Phase 1 production readiness.
+
+## Verification performed for this branch
+
+- 45 offline tests passed (including the real KaTeX renderer using locally installed locked dependencies).
+- Mocked 45-minute lecture completed with bounded windows, parallel workers, merged output and coverage accounting.
+- Injected network/segment failure: sibling checkpoints survived and resume retried the failed stage only.
+- Corrupted and altered checkpoint payloads were quarantined and regenerated; duplicate resume was rejected.
+- Unique evidence across overlapping segments survived; identical content retained both source references.
+- Mock media marked noneducational was rejected before extraction; mock daily quota was not retried.
+- Valid equations rendered; disallowed external math commands were rejected.
+- Prompt edit preserved UUID, source evidence, canvas placement and revision history; stale revision and invalid evidence changes were rejected.
+
+Real video processing and the ten-case acceptance benchmark remain **not run**: no configured Gemini key in the environment. Offline success is not a guarantee of production performance.

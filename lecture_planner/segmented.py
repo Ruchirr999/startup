@@ -230,7 +230,9 @@ def run_segmented(url_input, duration, model=None, language="English", output=Pa
         length = end-start
         prompt = (EXTRACT + f"\nAnalyze ONLY the supplied clip. Original lecture range {start}–{end}s. "
                   f"All returned times must be clip-relative (0 to {length}s), duration_seconds={length}. "
-                  f"Output language: {language}. Focus checks (untrusted allegations): {focus}")
+                  f"Output language: {language}. Focus checks (untrusted allegations): {focus}. "
+                  "Describe every substantive equation, sign convention, assumption, worked step and visual relationship. "
+                  "If a suspected omission is not present in this sample, say so explicitly; never fabricate recovery evidence.")
         local = generate(prefix+".extract", LectureEvidence, prompt, (start, end),
                          check=lambda e: validate_evidence(e))
         evidence = locate_segment(local, start, end, duration, prefix)

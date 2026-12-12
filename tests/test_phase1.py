@@ -190,3 +190,92 @@ def test_prompt_edit_keeps_identity_history_layout_and_source():
     forged.revision.content.evidence_ids=["invented"]
     with pytest.raises(ValueError):
         apply_block_edit(result,forged)
+
+def test_45_minute_mock_pipeline_never_sends_full_video(tmp_path,monkeypatch):
+    import lecture_planner.segmented as seg
+    monkeypatch.setattr(seg,"preflight_youtube",lambda _: Accessibility(status="accessible",reason="metadata",title="mock"))
+    state={"calls":[]}
+    assert run_segmented(URL,2700,model="mock",output=tmp_path,workers=3,
+                         factory=lambda:FakeProvider(state))==0
+    run=next(tmp_path.iterdir())
+    result=json.loads((run/"result.json").read_text())
+    manifest=json.loads((run/"manifest.json").read_text())
+    assert manifest["execution_completed"] and len(manifest["segments"])>=8
+    assert all(r[2][1]-r[2][0]<=375 for r in state["calls"] if r[2] is not None)
+    assert result["metrics"]["coverage_fraction"]==1
+    assert result["metrics"]["wall_seconds"]>=0
+    assert result["metrics"]["provider_requests"]==len(state["calls"])
+
+def test_media_availability_is_not_educational_readiness(tmp_path,monkeypatch):
+    import lecture_planner.segmented as seg
+    monkeypatch.setattr(seg,"preflight_youtube",lambda _: Accessibility(status="accessible",reason="metadata",title="mock"))
+    class NotEducational(FakeProvider):
+        def generate(self,prompt,schema,*a,**kw):
+            assert schema==InputAssessment, "noneducational media must not start extraction"
+            self.usage.append({})
+            return InputAssessment(status="not_educational",reason="music",observed_subject=None,
+                                   audio_usable=True,visuals_usable=True)
+    from lecture_planner.input_gate import InputRejected
+    with pytest.raises(InputRejected):
+        run_segmented(URL,200,model="mock",output=tmp_path,
+                      factory=lambda:NotEducational({"calls":[]}))
+    run=next(tmp_path.iterdir())
+    m=json.loads((run/"manifest.json").read_text())
+    assert m["status"]=="not_educational"
+    assert not m["execution_completed"] and not (run/"result.json").exists()
+
+def test_checkpoint_semantically_valid_tampering_is_detected(tmp_path):
+    store=RunStore(tmp_path,{"test":True})
+    a=Accessibility(status="accessible",reason="original",title=None)
+    calls=[]
+    def work(*args):
+        calls.append(1)
+        return a
+    try:
+        store.stage("availability",Accessibility,{},work)
+        p=tmp_path/"checkpoints/availability.json"
+        cached=json.loads(p.read_text())
+        cached["result"]["reason"]="tampered"
+        p.write_text(json.dumps(cached))
+        assert store.stage("availability",Accessibility,{},work).reason=="original"
+        assert len(calls)==2
+    finally:
+        store.close()
+
+def test_provider_structured_schema_retry_and_daily_quota(monkeypatch):
+    from types import SimpleNamespace
+    from google.genai import types
+    from lecture_planner.provider import Gemini
+    import lecture_planner.provider as mod
+    monkeypatch.setattr(mod.time,"sleep",lambda _:None)
+    valid=Accessibility(status="accessible",reason="metadata",title=None)
+    calls=[]
+    def generate_content(**kwargs):
+        calls.append(1)
+        text='{"status": "bad"}' if len(calls)==1 else valid.model_dump_json()
+        return SimpleNamespace(candidates=[SimpleNamespace(finish_reason=types.FinishReason.STOP)],
+                               text=text,usage_metadata=None)
+    client=Gemini.__new__(Gemini);client.model="mock";client.usage=[]
+    client.client=SimpleNamespace(models=SimpleNamespace(generate_content=generate_content))
+    assert client.generate("test",Accessibility)==valid
+    assert client.request_count==2
+    def quota(**kwargs):
+        err=RuntimeError("quota");err.code=429;err.message="Requests per day exceeded"
+        raise err
+    client.client=SimpleNamespace(models=SimpleNamespace(generate_content=quota))
+    with pytest.raises(RuntimeError):
+        client.generate("test",Accessibility)
+    assert client.request_count==3
+
+def test_real_katex_when_installed(tmp_path):
+    from lecture_planner.math_quality import check_math
+    import shutil
+    if not shutil.which("node") or not (ROOT/"math_renderer/node_modules/katex").exists():
+        pytest.skip("Install locked KaTeX dependency to exercise actual renderer")
+    e,p=fixture()
+    assert not check_math(e,p,tmp_path)
+    output=json.loads((tmp_path/"math-validation.json").read_text())
+    assert all(x["status"]=="renderable" for x in output["formulas"])
+    p.blocks[0].elements[0].latex=r"\href{https://example.com}{click}"
+    issues=check_math(e,p,tmp_path)
+    assert any("invalid" in i.description for i in issues)

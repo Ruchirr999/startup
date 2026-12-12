@@ -44,6 +44,8 @@ class RunStore:
         else:
             self.manifest = {"run_id": self.run.name, "config": config, "status": "created",
                              "execution_completed": False, "stages": {}}
+        self.started = time.monotonic()
+        self.prior_wall_seconds = self.manifest.get("metrics", {}).get("wall_seconds", 0)
         self.set_status("running", execution_completed=False)
 
     def close(self):
@@ -75,6 +77,8 @@ class RunStore:
                 cached = json.loads(path.read_text())
                 if cached["fingerprint"] != fingerprint:
                     raise ValueError("stale checkpoint")
+                if cached.get("result_hash") != content_hash(cached["result"]):
+                    raise ValueError("checkpoint content checksum mismatch")
                 result = schema.model_validate(cached["result"])
                 if check:
                     check(result)
@@ -99,7 +103,8 @@ class RunStore:
                 check(result)
             complete = cache_if is None or cache_if(result)
             if complete:
-                save(path, {"fingerprint": fingerprint, "result": result.model_dump(mode="json")})
+                payload = result.model_dump(mode="json")
+                save(path, {"fingerprint": fingerprint, "result_hash": content_hash(payload), "result": payload})
             self._record(name, status="completed" if complete else "pending")
             return result
         except Exception as exc:
@@ -130,4 +135,5 @@ class RunStore:
                     "prompt_tokens": sum(u.get("prompt_token_count") or 0 for u in calls),
                     "output_tokens": sum(u.get("candidates_token_count") or 0 for u in calls),
                     "total_tokens": sum(u.get("total_token_count") or 0 for u in calls),
-                    "stage_seconds_sum": round(sum(s.get("seconds", 0) for s in stages.values()), 3)}
+                    "stage_seconds_sum": round(sum(s.get("seconds", 0) for s in stages.values()), 3),
+                    "wall_seconds": round(self.prior_wall_seconds + time.monotonic()-self.started, 3)}
