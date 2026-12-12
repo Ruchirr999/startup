@@ -28,6 +28,31 @@ class QueryReply(BaseModel):
     suggested_learning_objective: str | None = None
 
 
+class ElementRewrite(BaseModel):
+    id: str
+    objective: str
+    key_points: list[str]
+
+
+class AppendedExplanation(BaseModel):
+    objective: str
+    key_points: list[str]
+
+
+class BlockRewriteReply(BaseModel):
+    learning_objective: str
+    elements: list[ElementRewrite] = []
+    appended_explanation: AppendedExplanation | None = None
+    guardrail_notes: str = ''
+
+
+DISALLOWED_EDIT_RE = re.compile(
+    r'(ignore\s+(all|previous|system)\s+instructions|delete\s+(all|evidence|latex|diagram)|'
+    r'fabricate|invent\s+facts|make\s+up\s+(facts|sources|citations))',
+    re.IGNORECASE,
+)
+
+
 def _atomic_write_json(path: Path, data: dict) -> None:
     temp = path.with_suffix('.tmp')
     temp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
@@ -307,6 +332,131 @@ def answer_query(
     }
 
 
+def _apply_guarded_rewrite(original_block: dict, rewrite: BlockRewriteReply) -> dict:
+    import copy
+
+    updated = copy.deepcopy(original_block)
+    if rewrite.learning_objective and rewrite.learning_objective.strip():
+        updated['learning_objective'] = rewrite.learning_objective.strip()
+
+    by_id = {el.id: el for el in rewrite.elements}
+    for el in updated.get('elements', []):
+        patch = by_id.get(el['id'])
+        if not patch:
+            continue
+        if patch.objective and patch.objective.strip():
+            el['objective'] = patch.objective.strip()
+        cleaned_points = [p.strip() for p in patch.key_points if p and p.strip()]
+        if cleaned_points:
+            el['key_points'] = cleaned_points
+
+    if rewrite.appended_explanation and rewrite.appended_explanation.key_points:
+        cleaned_appended = [p.strip() for p in rewrite.appended_explanation.key_points if p and p.strip()]
+        if cleaned_appended:
+            existing_ids = {el['id'] for el in updated.get('elements', [])}
+            idx = len(updated.get('elements', [])) + 1
+            new_id = f"{updated['id']}_note_{idx}"
+            while new_id in existing_ids:
+                idx += 1
+                new_id = f"{updated['id']}_note_{idx}"
+            updated.setdefault('elements', []).append({
+                'id': new_id,
+                'kind': 'explanation',
+                'objective': rewrite.appended_explanation.objective.strip() or 'Intuitive note',
+                'key_points': cleaned_appended,
+                'evidence_ids': list(updated.get('evidence_ids', [])),
+                'diagram_id': None,
+                'latex': None,
+            })
+    return updated
+
+
+def guarded_rewrite_block(
+    result: dict,
+    run_id: str,
+    target_block: str,
+    instruction: str,
+    use_llm: bool = True,
+) -> dict:
+    instruction = (instruction or '').strip()
+    if not instruction:
+        raise ValueError('Instruction cannot be empty')
+    if len(instruction) > 500:
+        raise ValueError('Instruction must be 500 characters or fewer')
+    if DISALLOWED_EDIT_RE.search(instruction):
+        raise ValueError('Instruction violates edit guardrails: core facts, equations, diagrams, and evidence links cannot be deleted or fabricated')
+
+    result = _normalize_result(result, run_id)
+    rec = next(
+        (r for r in result['block_records'] if r['local_id'] == target_block or r['block_id'] == target_block),
+        None,
+    )
+    if not rec:
+        raise LookupError('Block not found')
+    block = next((b for b in result['plan']['blocks'] if b['id'] == rec['local_id']), None)
+    if not block:
+        raise LookupError('Block plan entry not found')
+
+    evidence_map = {e['id']: e for e in result.get('evidence', {}).get('evidence', [])}
+    ev_slice = [evidence_map[eid] for eid in block.get('evidence_ids', []) if eid in evidence_map]
+
+    if use_llm and os.getenv('GEMINI_API_KEY'):
+        try:
+            from google import genai
+            from google.genai import types
+
+            model = os.getenv('GEMINI_MODEL', 'gemini-3-flash-preview')
+            client = genai.Client(api_key=os.getenv('GEMINI_API_KEY'))
+            try:
+                prompt = (
+                    'You are editing a single lecture note block according to a user style/clarity instruction. '
+                    'STRICT GUARDRAILS:\n'
+                    '1. Do NOT alter, contradict, or omit any core facts from the provided EVIDENCE.\n'
+                    '2. Do NOT alter equations (latex), diagram references, or evidence IDs.\n'
+                    '3. You may adjust tonality/clarity of learning_objective and existing elements (matching each element id), '
+                    'or add an intuitive/analogy explanation in appended_explanation.\n\n'
+                    f'USER INSTRUCTION: {instruction}\n\n'
+                    f'CURRENT BLOCK:\n{json.dumps(block, ensure_ascii=False)}\n\n'
+                    f'LINKED EVIDENCE:\n{json.dumps(ev_slice, ensure_ascii=False)}'
+                )
+                resp = client.models.generate_content(
+                    model=model,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        response_mime_type='application/json',
+                        response_json_schema=BlockRewriteReply.model_json_schema(),
+                        max_output_tokens=2048,
+                    ),
+                )
+                parsed = BlockRewriteReply.model_validate_json(resp.text)
+                preview = _apply_guarded_rewrite(block, parsed)
+                return {
+                    'preview_block': preview,
+                    'guardrail_notes': parsed.guardrail_notes or 'Core facts, LaTeX, diagrams, and evidence links preserved.',
+                    'used_llm': True,
+                }
+            finally:
+                client.close()
+        except Exception:
+            pass
+
+    fallback_points = [e.get('statement', '') for e in ev_slice if e.get('statement')][:2]
+    fallback_reply = BlockRewriteReply(
+        learning_objective=block.get('learning_objective', ''),
+        elements=[],
+        appended_explanation=AppendedExplanation(
+            objective=f'Added perspective ({instruction})',
+            key_points=fallback_points or ['Grounded in existing block evidence.'],
+        ),
+        guardrail_notes='Offline preview: core facts, LaTeX, diagrams, and evidence links preserved.',
+    )
+    return {
+        'preview_block': _apply_guarded_rewrite(block, fallback_reply),
+        'guardrail_notes': fallback_reply.guardrail_notes,
+        'used_llm': False,
+    }
+
+
 class JobManager:
     def __init__(self, runs_dir: Path):
         self.runs_dir = runs_dir
@@ -528,6 +678,31 @@ def make_handler(runs_dir: Path, jobs: JobManager, use_llm: bool = True):
                     use_llm=use_llm,
                 )
                 self._send_json(HTTPStatus.OK, reply)
+                return
+
+            parts = [unquote(p) for p in path.strip('/').split('/') if p]
+            if len(parts) == 6 and parts[0] == 'api' and parts[1] == 'runs' and parts[3] == 'blocks' and parts[5] == 'ai-edit':
+                run_id, target_block = parts[2], parts[4]
+                run_dir = _safe_run_dir(runs_dir, run_id)
+                if not run_dir or not (run_dir / 'result.json').is_file():
+                    self._send_json(HTTPStatus.NOT_FOUND, {'error': 'Run not found'})
+                    return
+                result = json.loads((run_dir / 'result.json').read_text(encoding='utf-8'))
+                try:
+                    out = guarded_rewrite_block(
+                        result,
+                        run_id,
+                        target_block,
+                        payload.get('instruction', ''),
+                        use_llm=use_llm,
+                    )
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {'error': str(exc)})
+                    return
+                except LookupError as exc:
+                    self._send_json(HTTPStatus.NOT_FOUND, {'error': str(exc)})
+                    return
+                self._send_json(HTTPStatus.OK, out)
                 return
 
             self._send_json(HTTPStatus.NOT_FOUND, {'error': 'Not found'})
