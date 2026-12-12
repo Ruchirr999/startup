@@ -377,3 +377,42 @@ def test_ask_resolves_real_number(server_ctx,monkeypatch):
     reply=_dispatch(handler,'POST','/api/query',dict(run_id='legacy-run-1',query='what is this?'))[2]
     refs=reply['sections'][0]['refs']
     assert len(refs)==1 and refs[0]['number']==1 and refs[0]['seconds']==45
+
+
+def test_library_lifecycle(server_ctx):
+    handler,root=server_ctx
+    original=(root/'legacy-run-1/result.json').read_bytes()
+    def update(action,**fields):
+        current=_dispatch(handler,'GET','/api/runs')[2]
+        code,_,data=_dispatch(handler,'POST','/api/library',dict(action=action,version=current['version'],**fields))
+        assert code==200,data
+        return data
+    assert update('create',book='Math')['notebooks']['Math']=={}
+    update('create',book='Math',chapter='Limits')
+    update('create',book='Math',chapter='Empty')
+    update('move',kind='lecture',book='Inbox',chapter='General',id='legacy-run-1',destination='Math',name='Limits')
+    update('rename',kind='lecture',book='Math',chapter='Limits',id='legacy-run-1',name='Intro')
+    update('rename',kind='book',book='Math',name='Calculus')
+    update('rename',kind='chapter',book='Calculus',chapter='Limits',name='Derivatives')
+    hidden=update('trash',kind='book',book='Calculus')
+    assert not hidden['runs'] and 'Calculus' not in hidden['notebooks']
+    restored=update('restore',id=hidden['trash'][0]['id'])
+    assert restored['notebooks']['Calculus']['Empty']==[]
+    assert restored['notebooks']['Calculus']['Derivatives'][0]['title']=='Intro'
+    moved=update('move',kind='chapter',book='Calculus',chapter='Derivatives',destination='Physics',name='Motion')
+    assert moved['notebooks']['Physics']['Motion'][0]['title']=='Intro'
+    assert original==(root/'legacy-run-1/result.json').read_bytes()
+    for kind in ('lecture','chapter'):
+        hidden=update('trash',kind=kind,book='Physics',chapter='Motion',id='legacy-run-1')
+        assert not hidden['runs']
+        assert update('restore',id=hidden['trash'][0]['id'])['runs'][0]['title']=='Intro'
+
+
+def test_library_conflicts(server_ctx):
+    handler,_=server_ctx
+    def create(version,book):
+        return _dispatch(handler,'POST','/api/library',dict(action='create',version=version,book=book))[0]
+    assert create(0,'   ')==409
+    assert create(0,'Math')==200
+    assert create(0,'Other')==409
+    assert create(1,'Math')==409

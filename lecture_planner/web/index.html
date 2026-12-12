@@ -480,6 +480,13 @@
     #moveDialog::backdrop{background:#17254455}
     #moveForm,#moveForm label{display:grid;gap:10px;font-size:13px}
     #moveForm input{padding:10px;border:1px solid #cbd5e1;border-radius:7px;width:100%}
+    .library-search{margin:12px 14px 0;padding:9px 12px;border:1px solid var(--border);border-radius:9px;background:#f8fafc}
+    #manage{border:1px solid var(--border);border-radius:16px;color:var(--text);width:350px;padding:20px;box-shadow:var(--shadow)}
+    #manage::backdrop{background:#15223b55}
+    #manage button{display:block;width:100%;text-align:left;padding:11px;margin-top:6px}
+    #manage button:hover{background:var(--surface-2)}
+    #manage h3{overflow-wrap:anywhere;margin:0 0 12px}
+    .tree .trash{margin-top:18px;width:100%;color:var(--muted);font-size:13px}
     </style>
 </head>
 <body>
@@ -525,6 +532,8 @@
     </form>
 
     <div class="job-banner" id="jobBanner"></div>
+    <input type="search" class="library-search" id="librarySearch" aria-label="Search notebooks, chapters and lectures" placeholder="Search library…">
+    <dialog id="manage"><h3></h3><div></div></dialog>
     <div class="tree" id="sidebarTree">Loading runs…</div>
   </aside>
 
@@ -623,6 +632,7 @@
       const res = await fetch('/api/runs');
       const data = await res.json();
       if(!res.ok) throw Error(data.error || 'Could not load lecture list');
+      state.version=data.version;state.trash=data.trash||[];
       state.runs = data.runs || [];
       state.notebooks = data.notebooks || {};
       renderSidebar();
@@ -634,6 +644,7 @@
     }
 
     const paths={
+      bin:'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7',
       book:'M5 3h14a1 1 0 0 1 1 1v16H6a3 3 0 0 1-3-3V6a3 3 0 0 1 2-3ZM3 17q0-3 3-3h14M8 3v11M12 7h4',
       chapter:'M3 6q0-2 2-2h5l3 3h6q2 0 2 2v9q0 2-2 2H5q-2 0-2-2ZM3 10h18',
       page:'M5 2h9l5 5v15H5ZM14 2v6h5M9 12h6M9 16h5',
@@ -657,26 +668,80 @@
       $(nb?(ch?'runUrl':'runChapter'):'runNotebook').focus();
     }
     $('moveCancel').onclick=()=>$('moveDialog').close();
-    function moveLecture(run){
-      $('moveName').textContent=run.title;
-      $('moveBook').value=run.notebook_id;$('moveChapter').value=run.chapter_id;
+    const menu=$('manage');
+    function actions(title,items){
+      menu.querySelector('h3').textContent=title;
+      const list=menu.querySelector('div'); list.replaceChildren();
+      for(const [label,fn] of [...items,['Cancel',()=>{}]]){
+        const button=document.createElement('button');
+        button.className='btn';button.textContent=label;
+        if(label.startsWith('Delete'))button.style.color='#be3545';
+        button.onclick=()=>{menu.close();fn()};
+        list.append(button);
+      }
+      menu.showModal();
+    }
+    async function change(payload){
+      try{
+        const res=await fetch('/api/library',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({...payload,version:state.version})});
+        const data=await res.json();
+        if(!res.ok)throw Error(data.error);
+        folded.clear();$('librarySearch').value='';
+        const active=state.currentRunId;
+        if(!data.runs.some(r=>r.run_id===active)){
+          state.currentRunId=null;state.currentData=null;state.selectedIds.clear();state.history=[];
+          $('answerDrawer').classList.remove('open');
+          $('lectureTitle').textContent='Select a lecture';
+          $('lectureStatus').style.display=$('lectureLink').style.display='none';
+          updateSelectionUI();renderCanvas();
+        }
+        await loadRuns(state.currentRunId);
+      }catch(err){alert(err.message)}
+    }
+    function createFolder(book){
+      const value=prompt(book?'New chapter in '+book:'New notebook name')?.trim();
+      if(value)change(book?{action:'create',book,chapter:value}:{action:'create',book:value});
+    }
+    function manage(kind,book,chapter,run){
+      const target={kind,book,chapter,id:run?.run_id};
+      const title=run?.title||chapter||book;
+      const items=[];
+      if(kind==='book')items.push(['Add chapter',()=>createFolder(book)]);
+      if(!run)items.push(['Add lecture',()=>newIn(book,chapter||'General')]);
+      items.push(['Rename',()=>{
+        const value=prompt('Rename',title)?.trim();
+        if(value&&value!==title)change({...target,action:'rename',name:value});
+      }]);
+      if(kind!=='book')items.push(['Move…',()=>moveItem(target,title)]);
+      const count=run?1:chapter?state.notebooks[book][chapter].length:Object.values(state.notebooks[book]).flat().length;
+      items.push(['Delete to Trash',()=>{
+        if(confirm('Move “'+title+'” to Trash? '+count+' lecture(s) affected. You can restore this from Trash.'))
+          change({...target,action:'trash'});
+      }]);
+      actions(title,items);
+    }
+    function moveItem(target,title){
+      $('moveName').textContent=title;
+      $('moveHeading').textContent=$('moveForm').querySelector('.btn-primary').textContent='Move '+target.kind;
+      $('moveBook').value=target.book;$('moveChapter').value=target.chapter;
+      $('moveBook').oninput=()=>{chapterChoices($('moveBook').value);$('moveChapter').value=target.kind==='chapter'?target.chapter:''};
       $('moveDialog').showModal();
-      $('moveForm').onsubmit=async e=>{
+      $('moveForm').onsubmit=e=>{
         e.preventDefault();
-        const notebook_id=$('moveBook').value.trim(),chapter_id=$('moveChapter').value.trim();
-        if(!notebook_id||!chapter_id)return alert('Enter both names.');
-        const res=await fetch('/api/runs/'+encodeURIComponent(run.run_id)+'/metadata',{
-          method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({notebook_id,chapter_id})});
-        if(!res.ok)return alert('Could not move lecture. Refresh and try again.');
-        folded.delete(key(notebook_id));folded.delete(key(notebook_id,chapter_id));
-        $('moveDialog').close();await loadRuns(run.run_id);
+        const destination=$('moveBook').value.trim(),name=$('moveChapter').value.trim();
+        if(!destination||!name)return;
+        $('moveDialog').close();change({...target,action:'move',destination,name});
       };
     }
+    $('librarySearch').oninput=()=>renderSidebar();
     function renderSidebar(){
       const tree=$('sidebarTree'),names=Object.keys(state.notebooks);
       choices('books',names);
       tree.innerHTML='<div class="library-label">NOTEBOOKS<button class="secondary">'+icon('plus')+'Notebook</button></div>';
-      tree.querySelector('button').onclick=()=>newIn();
+      tree.querySelector('button').onclick=()=>createFolder();
+      const query=$('librarySearch').value.trim().toLowerCase();
+      const match=text=>text.toLowerCase().includes(query);
       if(!names.length)tree.append('Add a lecture to create your first notebook.');
       function branch(parent,nb,ch,count){
         const id=ch?key(nb,ch):key(nb),name=ch||nb;
@@ -687,21 +752,30 @@
         const [toggle,add]=row.children;
         toggle.title=name;
         function sync(){
-          children.hidden=folded.has(id);
+          children.hidden=!query&&folded.has(id);
           toggle.setAttribute('aria-expanded',String(!children.hidden));
           toggle.firstChild.innerHTML=icon(children.hidden?'right':'down');
         }
         toggle.onclick=()=>{if(folded.has(id))folded.delete(id);else folded.add(id);sync()};
         add.title=(ch?'Add lecture to ':'Add chapter to ')+name;
         add.setAttribute('aria-label',add.title);
-        add.onclick=()=>newIn(nb,ch||'');
+        add.onclick=()=>ch?newIn(nb,ch):createFolder(nb);
+        const more=document.createElement('button');more.className='secondary';more.textContent='•••';
+        more.title='Manage '+name;more.setAttribute('aria-label',more.title);
+        more.onclick=()=>manage(ch?'chapter':'book',nb,ch);
+        row.append(more);
         sync();parent.append(row,children);return children;
       }
       for(const nb of names){
-        const chapters=Object.entries(state.notebooks[nb]);
+        const chapters=Object.entries(state.notebooks[nb]).map(([ch,rows])=>[ch,rows.filter(r=>match(nb)||match(ch)||match(r.title))]).filter(([ch,rows])=>match(nb)||match(ch)||rows.length);
+        if(!match(nb)&&!chapters.length)continue;
         const book=branch(tree,nb,null,chapters.length);
         for(const [ch,runs] of chapters){
           const group=branch(book,nb,ch,runs.length);
+          if(!runs.length){
+            const btn=document.createElement('button');btn.className='secondary';btn.textContent='+ Add first lecture';
+            btn.onclick=()=>newIn(nb,ch);group.append(btn);
+          }
           for(const run of runs){
             const row=document.createElement('div');
             row.className='leaf'+(run.run_id===state.currentRunId?' active':'');
@@ -712,11 +786,17 @@
             const [open,move]=row.children;
             open.title=run.title;open.onclick=()=>openRun(run.run_id);
             if(run.run_id===state.currentRunId)open.setAttribute('aria-current','page');
-            move.title='Move lecture';move.setAttribute('aria-label','Move '+run.title);move.onclick=()=>moveLecture(run);
+            move.textContent='•••';move.title='Manage lecture';move.setAttribute('aria-label','Manage '+run.title);move.onclick=()=>manage('lecture',nb,ch,run);
             group.append(row);
           }
         }
       }
+      if(query&&!tree.querySelector('.branch'))tree.append('No matches');
+      const trash=document.createElement('button');trash.className='trash';
+      trash.innerHTML=icon('bin')+' Trash ('+state.trash.length+')';
+      trash.onclick=()=>actions(state.trash.length?'Restore from Trash':'Trash is empty',
+        state.trash.map(t=>['Restore '+(t.kind==='book'?'notebook':t.kind)+' · '+t.title+' ('+t.ids.length+')',()=>change({action:'restore',id:t.id})]));
+      tree.append(trash);
     }
 
     async function openRun(runId) {
@@ -748,7 +828,7 @@
       }
       $('emptyState').style.display = 'none';
 
-      const evTitle = data.evidence?.title || state.currentRunId;
+      const evTitle = state.runs.find(r=>r.run_id===state.currentRunId)?.title || data.evidence?.title || state.currentRunId;
       $('lectureTitle').textContent = evTitle;
       const statusEl = $('lectureStatus');
       statusEl.style.display = 'inline-block';
